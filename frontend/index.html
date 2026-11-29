@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head><meta charset="UTF-8"><title>SmartBudget - בדיקת תשתית</title></head>
+<body style="font-family: Arial, sans-serif; padding: 2rem;">
+  <h1>SmartBudget - מסך פתיחה (בדיקת תשתית)</h1>
+  <button onclick="checkConnection()">בדוק חיבור ל-Backend ול-Supabase</button>
+  <p id="result"></p>
+  <script>
+    async function checkConnection() {
+      const res = await fetch('http://localhost:5000/api/health');
+      const data = await res.json();
+      document.getElementById('result').innerText = JSON.stringify(data);
+    }
+  </script>
+</body>
+</html>
