@@ -28,7 +28,13 @@
     <h3>3. בדיקת כתיבה וקריאה - אהרון (ping)</h3>
     <button onclick="sendPing()">שלח ping (כתיבה)</button>
     <button onclick="loadPings()">הצג pings (קריאה)</button>
-    <pre id="pingResult"></pre>
+    <p id="pingStatus"></p>
+    <table id="pingTable" border="1" cellpadding="6" style="border-collapse: collapse; display: none;">
+      <thead>
+        <tr><th>ID</th><th>Author</th><th>Created at</th></tr>
+      </thead>
+      <tbody id="pingTableBody"></tbody>
+    </table>
   </div>
 
   <script>
@@ -50,19 +56,60 @@
       if (data.ok) document.getElementById('msgInput').value = '';
     }
 
-    async function sendPing() {
-      const res = await fetch('http://localhost:5000/api/ping', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ author: 'aaron' })
+    function setPingStatus(text) {
+      document.getElementById('pingStatus').innerText = text;
+    }
+
+    function renderPings(pings) {
+      const table = document.getElementById('pingTable');
+      const body = document.getElementById('pingTableBody');
+      body.innerHTML = '';
+      pings.forEach((ping) => {
+        const row = document.createElement('tr');
+        [ping.id, ping.author, new Date(ping.created_at).toLocaleString()].forEach((value) => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+        body.appendChild(row);
       });
-      document.getElementById('pingResult').innerText = JSON.stringify(await res.json(), null, 2);
+      table.style.display = pings.length ? 'table' : 'none';
+      setPingStatus(pings.length ? 'Showing the latest ' + pings.length + ' ping(s).' : 'No pings yet.');
+    }
+
+    async function sendPing() {
+      try {
+        const res = await fetch('http://localhost:5000/api/ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ author: 'aaron' })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          setPingStatus('Error: ' + data.error);
+          return;
+        }
+        await loadPings();
+      } catch (err) {
+        setPingStatus('Error: ' + err.message);
+      }
     }
 
     async function loadPings() {
-      const res = await fetch('http://localhost:5000/api/ping');
-      document.getElementById('pingResult').innerText = JSON.stringify(await res.json(), null, 2);
+      try {
+        const res = await fetch('http://localhost:5000/api/ping');
+        const data = await res.json();
+        if (!data.ok) {
+          setPingStatus('Error: ' + data.error);
+          return;
+        }
+        renderPings(data.pings);
+      } catch (err) {
+        setPingStatus('Error: ' + err.message);
+      }
     }
+
+    window.addEventListener('load', loadPings);
   </script>
 </body>
 </html>
