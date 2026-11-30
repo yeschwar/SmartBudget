@@ -15,5 +15,20 @@ app.get('/api/health', async (req, res) => {
   res.json({ ok: true, db_message: data[0]?.status || 'No rows' });
 });
 
+app.post('/api/health', async (req, res) => {
+  const { message } = req.body;
+  if (!message || !message.trim()) {
+    return res.status(400).json({ ok: false, error: 'יש להזין טקסט לשמירה' });
+  }
+
+  const { data, error } = await supabase
+    .from('health_check')
+    .insert([{ status: message.trim() }])
+    .select();
+
+  if (error) return res.status(500).json({ ok: false, error: error.message });
+  res.status(201).json({ ok: true, inserted: data[0] });
+});
+
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
