@@ -22,6 +22,15 @@
     <p id="writeResult"></p>
   </div>
 
+  <hr>
+
+  <div style="margin-top: 1.5rem;">
+    <h3>3. בדיקת כתיבה וקריאה - אהרון (ping)</h3>
+    <button onclick="sendPing()">שלח ping (כתיבה)</button>
+    <button onclick="loadPings()">הצג pings (קריאה)</button>
+    <pre id="pingResult"></pre>
+  </div>
+
   <script>
     async function checkConnection() {
       const res = await fetch('http://localhost:5000/api/health');
@@ -39,6 +48,20 @@
       const data = await res.json();
       document.getElementById('writeResult').innerText = JSON.stringify(data);
       if (data.ok) document.getElementById('msgInput').value = '';
+    }
+
+    async function sendPing() {
+      const res = await fetch('http://localhost:5000/api/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author: 'aaron' })
+      });
+      document.getElementById('pingResult').innerText = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function loadPings() {
+      const res = await fetch('http://localhost:5000/api/ping');
+      document.getElementById('pingResult').innerText = JSON.stringify(await res.json(), null, 2);
     }
   </script>
 </body>
