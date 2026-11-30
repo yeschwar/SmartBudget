@@ -30,5 +30,28 @@ app.post('/api/health', async (req, res) => {
   res.status(201).json({ ok: true, inserted: data[0] });
 });
 
+// Aaron - test d'infra : ecriture dans la table ping_log
+app.post('/api/ping', async (req, res) => {
+  const author = String(req.body?.author || 'aaron').slice(0, 50);
+  const { data, error } = await supabase
+    .from('ping_log')
+    .insert({ author })
+    .select()
+    .single();
+  if (error) return res.status(500).json({ ok: false, error: error.message });
+  res.status(201).json({ ok: true, ping: data });
+});
+
+// Aaron - test d'infra : lecture de la table ping_log
+app.get('/api/ping', async (req, res) => {
+  const { data, error } = await supabase
+    .from('ping_log')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(10);
+  if (error) return res.status(500).json({ ok: false, error: error.message });
+  res.json({ ok: true, pings: data });
+});
+
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
