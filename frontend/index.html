@@ -1,15 +1,44 @@
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
-<head><meta charset="UTF-8"><title>SmartBudget - בדיקת תשתית</title></head>
-<body style="font-family: Arial, sans-serif; padding: 2rem;">
+<head>
+  <meta charset="UTF-8">
+  <title>SmartBudget - בדיקת תשתית</title>
+</head>
+<body style="font-family: Arial, sans-serif; padding: 2rem; max-width: 600px;">
   <h1>SmartBudget - מסך פתיחה (בדיקת תשתית)</h1>
-  <button onclick="checkConnection()">בדוק חיבור ל-Backend ול-Supabase</button>
-  <p id="result"></p>
+
+  <div style="margin-bottom: 1.5rem;">
+    <h3>1. בדיקת קריאה (GET)</h3>
+    <button onclick="checkConnection()">בדוק חיבור ל-Backend ול-Supabase</button>
+    <p id="readResult"></p>
+  </div>
+
+  <hr>
+
+  <div style="margin-top: 1.5rem;">
+    <h3>2. בדיקת כתיבה (POST)</h3>
+    <input type="text" id="msgInput" placeholder="הקלד הודעת בדיקה..." style="padding: 6px; width: 250px;">
+    <button onclick="writeMessage()" style="padding: 6px 12px;">שמור בבסיס הנתונים</button>
+    <p id="writeResult"></p>
+  </div>
+
   <script>
     async function checkConnection() {
       const res = await fetch('http://localhost:5000/api/health');
       const data = await res.json();
-      document.getElementById('result').innerText = JSON.stringify(data);
+      document.getElementById('readResult').innerText = JSON.stringify(data);
+    }
+
+    async function writeMessage() {
+      const message = document.getElementById('msgInput').value;
+      const res = await fetch('http://localhost:5000/api/health', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message })
+      });
+      const data = await res.json();
+      document.getElementById('writeResult').innerText = JSON.stringify(data);
+      if (data.ok) document.getElementById('msgInput').value = '';
     }
   </script>
 </body>
