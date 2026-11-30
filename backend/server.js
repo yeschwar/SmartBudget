@@ -30,7 +30,7 @@ app.post('/api/health', async (req, res) => {
   res.status(201).json({ ok: true, inserted: data[0] });
 });
 
-// Aaron - test d'infra : ecriture dans la table ping_log
+// Aaron - infra test: write to the ping_log table
 app.post('/api/ping', async (req, res) => {
   const author = String(req.body?.author || 'aaron').slice(0, 50);
   const { data, error } = await supabase
@@ -42,7 +42,7 @@ app.post('/api/ping', async (req, res) => {
   res.status(201).json({ ok: true, ping: data });
 });
 
-// Aaron - test d'infra : lecture de la table ping_log
+// Aaron - infra test: read from the ping_log table
 app.get('/api/ping', async (req, res) => {
   const { data, error } = await supabase
     .from('ping_log')
