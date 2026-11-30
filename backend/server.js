@@ -30,24 +30,25 @@ app.post('/api/health', async (req, res) => {
   res.status(201).json({ ok: true, inserted: data[0] });
 });
 
-// Aaron - infra test: write to the ping_log table
+// Aaron - infra test: write a ping row to the existing health_check table
 app.post('/api/ping', async (req, res) => {
   const author = String(req.body?.author || 'aaron').slice(0, 50);
   const { data, error } = await supabase
-    .from('ping_log')
-    .insert({ author })
+    .from('health_check')
+    .insert({ status: `ping: ${author}` })
     .select()
     .single();
   if (error) return res.status(500).json({ ok: false, error: error.message });
   res.status(201).json({ ok: true, ping: data });
 });
 
-// Aaron - infra test: read from the ping_log table
+// Aaron - infra test: read the latest ping rows from the health_check table
 app.get('/api/ping', async (req, res) => {
   const { data, error } = await supabase
-    .from('ping_log')
+    .from('health_check')
     .select('*')
-    .order('created_at', { ascending: false })
+    .like('status', 'ping: %')
+    .order('checked_at', { ascending: false })
     .limit(10);
   if (error) return res.status(500).json({ ok: false, error: error.message });
   res.json({ ok: true, pings: data });
