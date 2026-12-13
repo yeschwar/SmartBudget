@@ -2,114 +2,84 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <title>SmartBudget - בדיקת תשתית</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBudget - ניהול תקציב וחיסכון חכם</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Heebo', sans-serif; }
+  </style>
 </head>
-<body style="font-family: Arial, sans-serif; padding: 2rem; max-width: 600px;">
-  <h1>SmartBudget - מסך פתיחה (בדיקת תשתית)</h1>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
 
-  <div style="margin-bottom: 1.5rem;">
-    <h3>1. בדיקת קריאה (GET)</h3>
-    <button onclick="checkConnection()">בדוק חיבור ל-Backend ול-Supabase</button>
-    <p id="readResult"></p>
+  <!-- שער התחברות: מוצג כשהמשתמש לא מחובר -->
+  <div id="auth-gate" class="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 p-4">
   </div>
 
-  <hr>
+  <!-- שלד האתר הפנימי: מוסתר עד להתחברות מוצלחת -->
+  <div id="app-shell" class="hidden min-h-screen w-full flex">
+    <!-- תפריט צד קבוע (Sidebar) -->
+    <aside class="w-64 bg-slate-900 text-white flex flex-col justify-between shrink-0">
+      <div>
+        <div class="p-6 border-b border-slate-800">
+          <h1 class="text-2xl font-bold text-emerald-400 tracking-tight">SmartBudget</h1>
+          <p class="text-xs text-slate-400 mt-1">ניהול פיננסי חכם</p>
+        </div>
 
-  <div style="margin-top: 1.5rem;">
-    <h3>2. בדיקת כתיבה (POST)</h3>
-    <input type="text" id="msgInput" placeholder="הקלד הודעת בדיקה..." style="padding: 6px; width: 250px;">
-    <button onclick="writeMessage()" style="padding: 6px 12px;">שמור בבסיס הנתונים</button>
-    <p id="writeResult"></p>
+        <nav class="p-4 space-y-2" id="sidebar-nav">
+          <button data-route="transactions" onclick="navigateTo('transactions')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>💳</span>
+            <span class="font-medium">תנועות ותקציב</span>
+          </button>
+
+          <button data-route="goals" onclick="navigateTo('goals')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>🎯</span>
+            <span class="font-medium">יעדי חיסכון</span>
+          </button>
+
+          <button data-route="receipts" onclick="navigateTo('receipts')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>🧾</span>
+            <span class="font-medium">סריקת קבלות</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
+        ספרינט 1 • גרסת פיתוח
+      </div>
+    </aside>
+
+    <!-- אזור תוכן ראשי -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- סרגל עליון -->
+      <header class="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between">
+        <h2 id="page-title" class="text-xl font-bold text-slate-800">טוען...</h2>
+
+        <div class="flex items-center gap-4">
+          <div id="user-badge" class="text-sm bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg">
+            מחובר
+          </div>
+          <button onclick="logoutUser()" class="text-sm bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-medium transition">
+            התנתק
+          </button>
+        </div>
+      </header>
+
+      <!-- כאן מוזרק התוכן של כל מסך בלי רענון דף -->
+      <main id="app-content" class="flex-1 p-8 max-w-6xl w-full mx-auto">
+      </main>
+    </div>
   </div>
 
-  <hr>
-
-  <div style="margin-top: 1.5rem;">
-    <h3>3. בדיקת כתיבה וקריאה - אהרון (ping)</h3>
-    <button onclick="sendPing()">שלח ping (כתיבה)</button>
-    <button onclick="loadPings()">הצג pings (קריאה)</button>
-    <p id="pingStatus"></p>
-    <table id="pingTable" border="1" cellpadding="6" style="border-collapse: collapse; display: none;">
-      <thead>
-        <tr><th>ID</th><th>Status</th><th>Checked at</th></tr>
-      </thead>
-      <tbody id="pingTableBody"></tbody>
-    </table>
-  </div>
-
-  <script>
-    async function checkConnection() {
-      const res = await fetch('http://localhost:5000/api/health');
-      const data = await res.json();
-      document.getElementById('readResult').innerText = JSON.stringify(data);
-    }
-
-    async function writeMessage() {
-      const message = document.getElementById('msgInput').value;
-      const res = await fetch('http://localhost:5000/api/health', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message })
-      });
-      const data = await res.json();
-      document.getElementById('writeResult').innerText = JSON.stringify(data);
-      if (data.ok) document.getElementById('msgInput').value = '';
-    }
-
-    function setPingStatus(text) {
-      document.getElementById('pingStatus').innerText = text;
-    }
-
-    function renderPings(pings) {
-      const table = document.getElementById('pingTable');
-      const body = document.getElementById('pingTableBody');
-      body.innerHTML = '';
-      pings.forEach((ping) => {
-        const row = document.createElement('tr');
-        [ping.id, ping.status, new Date(ping.checked_at).toLocaleString()].forEach((value) => {
-          const cell = document.createElement('td');
-          cell.textContent = value;
-          row.appendChild(cell);
-        });
-        body.appendChild(row);
-      });
-      table.style.display = pings.length ? 'table' : 'none';
-      setPingStatus(pings.length ? 'Showing the latest ' + pings.length + ' ping(s).' : 'No pings yet.');
-    }
-
-    async function sendPing() {
-      try {
-        const res = await fetch('http://localhost:5000/api/ping', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ author: 'aaron' })
-        });
-        const data = await res.json();
-        if (!data.ok) {
-          setPingStatus('Error: ' + data.error);
-          return;
-        }
-        await loadPings();
-      } catch (err) {
-        setPingStatus('Error: ' + err.message);
-      }
-    }
-
-    async function loadPings() {
-      try {
-        const res = await fetch('http://localhost:5000/api/ping');
-        const data = await res.json();
-        if (!data.ok) {
-          setPingStatus('Error: ' + data.error);
-          return;
-        }
-        renderPings(data.pings);
-      } catch (err) {
-        setPingStatus('Error: ' + err.message);
-      }
-    }
-
-    window.addEventListener('load', loadPings);
-  </script>
+  <!-- טעינת המודולים הנפרדים של חברי הצוות -->
+  <script src="views/auth.js"></script>
+  <script src="views/transactions.js"></script>
+  <script src="views/goals.js"></script>
+  <script src="views/receipts.js"></script>
+  <!-- מנוע הניתוב והתקשורת המרכזי -->
+  <script src="app.js"></script>
 </body>
 </html>
