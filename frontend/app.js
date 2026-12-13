@@ -9,7 +9,6 @@ async function apiFetch(endpoint, options = {}) {
     ...(options.headers || {})
   };
 
-  // אם שולחים JSON (ולא קובץ FormData כמו קבלה), מוסיפים Content-Type מתאים
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
@@ -31,42 +30,68 @@ function updateUserHeader() {
   const userId = localStorage.getItem('userId');
   const userEmail = localStorage.getItem('userEmail');
   const badge = document.getElementById('user-badge');
-  const logoutBtn = document.getElementById('logout-btn');
 
   if (userId) {
     badge.innerHTML = `👤 מחובר: <strong>${userEmail || userId}</strong>`;
-    badge.className = 'text-sm bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg';
-    logoutBtn.classList.remove('hidden');
-  } else {
-    badge.textContent = 'אורח (לא מחובר)';
-    badge.className = 'text-sm bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-lg';
-    logoutBtn.classList.add('hidden');
   }
 }
 
+// הצגת מסך הכניסה והסתרת האתר הפנימי
+function showAuthGate() {
+  const authGate = document.getElementById('auth-gate');
+  const appShell = document.getElementById('app-shell');
+
+  appShell.classList.add('hidden');
+  authGate.classList.remove('hidden');
+  window.location.hash = '#/login';
+
+  if (typeof window.Views.renderAuth === 'function') {
+    window.Views.renderAuth(authGate);
+  }
+}
+
+// פונקציה שאהרון קורא לה מיד לאחר התחברות / הרשמה מוצלחת
+function completeLogin(userId, userEmail) {
+  localStorage.setItem('userId', userId);
+  if (userEmail) {
+    localStorage.setItem('userEmail', userEmail);
+  }
+  navigateTo('transactions');
+}
+
+// התנתקות וחזרה למסך הכניסה
 function logoutUser() {
   localStorage.removeItem('userId');
   localStorage.removeItem('userEmail');
-  updateUserHeader();
-  navigateTo('auth');
+  showAuthGate();
 }
 
-// מפת המסכים והכותרות
+// מפת המסכים הפנימיים של האתר
 const ROUTES = {
   transactions: { title: 'ניהול תנועות ותקציב חודשי', render: () => window.Views.renderTransactions() },
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
-  receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
-  auth: { title: 'הרשמה והתחברות למערכת', render: () => window.Views.renderAuth() }
+  receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() }
 };
 
 function navigateTo(route) {
-  const target = ROUTES[route] ? route : 'goals';
+  const userId = localStorage.getItem('userId');
+
+  // חסימת גישה לאתר אם המשתמש לא מחובר
+  if (!userId) {
+    showAuthGate();
+    return;
+  }
+
+  // הצגת האתר הפנימי והסתרת שער ההתחברות
+  document.getElementById('auth-gate').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  updateUserHeader();
+
+  const target = ROUTES[route] ? route : 'transactions';
   window.location.hash = `#/${target}`;
 
-  // עדכון כותרת המסך
   document.getElementById('page-title').textContent = ROUTES[target].title;
 
-  // הדגשת הכפתור הפעיל בתפריט הצד
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     if (btn.dataset.route === target) {
       btn.classList.add('bg-emerald-600', 'text-white');
@@ -77,12 +102,17 @@ function navigateTo(route) {
     }
   });
 
-  // הזרקת תוכן המסך
   ROUTES[target].render();
 }
 
 window.addEventListener('load', () => {
-  updateUserHeader();
-  const initialRoute = window.location.hash.replace('#/', '') || 'goals';
+  const initialRoute = window.location.hash.replace('#/', '') || 'transactions';
   navigateTo(initialRoute);
+});
+
+window.addEventListener('hashchange', () => {
+  const route = window.location.hash.replace('#/', '');
+  if (route !== 'login') {
+    navigateTo(route);
+  }
 });

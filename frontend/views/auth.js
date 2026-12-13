@@ -1,21 +1,26 @@
 window.Views = window.Views || {};
 
-window.Views.renderAuth = function () {
-  const container = document.getElementById('app-content');
-  container.innerHTML = `
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto">
-      <h3 class="text-lg font-bold text-slate-800 mb-2">התחברות והרשמה (אהרון)</h3>
-      <p class="text-sm text-slate-600 mb-4">כאן יופיע טופס ההרשמה וההתחברות. לצורך פיתוח ובדיקות של שאר הצוות בינתיים, ניתן להפעיל משתמש בדיקה:</p>
-      <button onclick="devLogin()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium py-2.5 px-4 rounded-xl transition">
-        התחבר כמשתמש בדיקה (Dev User)
+window.Views.renderAuth = function (container) {
+  const target = container || document.getElementById('auth-gate');
+  target.innerHTML = `
+    <div class="bg-white p-8 rounded-2xl shadow-xl border border-slate-200 max-w-md w-full">
+      <div class="text-center mb-6">
+        <h1 class="text-3xl font-bold text-emerald-600 tracking-tight">SmartBudget</h1>
+        <p class="text-sm text-slate-500 mt-1">ניהול תקציב וחיסכון חכם</p>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 text-sm text-slate-600">
+        <p class="font-semibold text-slate-800 mb-1">מסך הרשמה והתחברות (אהרון)</p>
+        <p>כאן יופיע טופס ההתחברות וההרשמה עם אימייל וסיסמה. לאחר אימות מול <code>/api/auth</code> יש לקרוא ל-<code>completeLogin(user.id, user.email)</code>.</p>
+      </div>
+
+      <button onclick="devLogin()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl transition shadow-sm">
+        כניסה למערכת כמשתמש בדיקה (Dev User)
       </button>
     </div>
   `;
 };
 
 function devLogin() {
-  localStorage.setItem('userId', '00000000-0000-0000-0000-000000000001');
-  localStorage.setItem('userEmail', 'test@smartbudget.local');
-  updateUserHeader();
-  navigateTo('goals');
+  completeLogin('00000000-0000-0000-0000-000000000001', 'test@smartbudget.local');
 }
