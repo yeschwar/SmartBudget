@@ -3,12 +3,24 @@ const express = require('express');
 const cors = require('cors');
 const { createClient } = require('@supabase/supabase-js');
 
+const authRoutes = require('./routes/auth');
+const transactionsRoutes = require('./routes/transactions');
+const goalsRoutes = require('./routes/goals');
+const receiptsRoutes = require('./routes/receipts');
+
 const app = express();
 app.use(cors());
 app.use(express.json());
 
+// חיבור גלובלי ל-Supabase זמין לכל הנתיבים דרך req.supabase
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
+app.use((req, res, next) => {
+  req.supabase = supabase;
+  req.userId = req.headers['x-user-id'] || null;
+  next();
+});
 
+// בדיקות תשתית קיימות (Smoke Tests)
 app.get('/api/health', async (req, res) => {
   const { data, error } = await supabase.from('health_check').select('*').limit(1);
   if (error) return res.status(500).json({ ok: false, error: error.message });
@@ -20,17 +32,14 @@ app.post('/api/health', async (req, res) => {
   if (!message || !message.trim()) {
     return res.status(400).json({ ok: false, error: 'יש להזין טקסט לשמירה' });
   }
-
   const { data, error } = await supabase
     .from('health_check')
     .insert([{ status: message.trim() }])
     .select();
-
   if (error) return res.status(500).json({ ok: false, error: error.message });
   res.status(201).json({ ok: true, inserted: data[0] });
 });
 
-// Aaron - infra test: write a ping row to the existing health_check table
 app.post('/api/ping', async (req, res) => {
   const author = String(req.body?.author || 'aaron').slice(0, 50);
   const { data, error } = await supabase
@@ -42,7 +51,6 @@ app.post('/api/ping', async (req, res) => {
   res.status(201).json({ ok: true, ping: data });
 });
 
-// Aaron - infra test: read the latest ping rows from the health_check table
 app.get('/api/ping', async (req, res) => {
   const { data, error } = await supabase
     .from('health_check')
@@ -53,6 +61,12 @@ app.get('/api/ping', async (req, res) => {
   if (error) return res.status(500).json({ ok: false, error: error.message });
   res.json({ ok: true, pings: data });
 });
+
+// חיבור מודולי הספרינט לפי מפתחים
+app.use('/api/auth', authRoutes);
+app.use('/api/transactions', transactionsRoutes);
+app.use('/api/goals', goalsRoutes);
+app.use('/api/receipts', receiptsRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
