@@ -1,11 +1,13 @@
 const API_BASE = 'http://localhost:5000/api';
 window.Views = window.Views || {};
 
-// פונקציית עזר מרכזית לכל קריאות ה-API (מצרפת userId אוטומטית)
+// פונקציית עזר מרכזית לכל קריאות ה-API (מצרפת userId ו-tokenVersion אוטומטית)
 async function apiFetch(endpoint, options = {}) {
   const userId = localStorage.getItem('userId') || '';
+  const tokenVersion = localStorage.getItem('tokenVersion') || '';
   const headers = {
     'x-user-id': userId,
+    ...(tokenVersion ? { 'x-token-version': tokenVersion } : {}),
     ...(options.headers || {})
   };
 
@@ -20,6 +22,9 @@ async function apiFetch(endpoint, options = {}) {
 
   const data = await response.json();
   if (!response.ok) {
+    if (response.status === 401 && data.code === 'SESSION_REVOKED') {
+      logoutUser();
+    }
     throw new Error(data.error || 'שגיאה בתקשורת מול השרת');
   }
   return data;
@@ -29,33 +34,48 @@ async function apiFetch(endpoint, options = {}) {
 function updateUserHeader() {
   const userId = localStorage.getItem('userId');
   const userEmail = localStorage.getItem('userEmail');
+  const userFullName = localStorage.getItem('userFullName');
   const badge = document.getElementById('user-badge');
 
   if (userId) {
-    badge.innerHTML = `👤 מחובר: <strong>${userEmail || userId}</strong>`;
+    const displayName = userFullName ? `${userFullName} (${userEmail})` : (userEmail || userId);
+    badge.innerHTML = `👤 מחובר: <strong>${displayName}</strong>`;
   }
 }
 
-// הצגת מסך הכניסה והסתרת האתר הפנימי
-function showAuthGate() {
+// הצגת מסך הכניסה (או איפוס סיסמה) והסתרת האתר הפנימי
+function showAuthGate(resetToken = '') {
   const authGate = document.getElementById('auth-gate');
   const appShell = document.getElementById('app-shell');
 
   appShell.classList.add('hidden');
   authGate.classList.remove('hidden');
-  window.location.hash = '#/login';
+  if (!resetToken) {
+    window.location.hash = '#/login';
+  }
 
   if (typeof window.Views.renderAuth === 'function') {
-    window.Views.renderAuth(authGate);
+    window.Views.renderAuth(authGate, { resetToken });
   }
 }
 
 // פונקציה שאהרון קורא לה מיד לאחר התחברות / הרשמה מוצלחת
-function completeLogin(userId, userEmail) {
+async function completeLogin(userId, userEmail) {
   localStorage.setItem('userId', userId);
   if (userEmail) {
     localStorage.setItem('userEmail', userEmail);
   }
+
+  try {
+    const res = await apiFetch('/profile');
+    if (res.profile) {
+      localStorage.setItem('userFullName', res.profile.full_name || '');
+      localStorage.setItem('tokenVersion', String(res.profile.token_version || 1));
+    }
+  } catch (e) {
+    // ממשיכים כרגיל גם אם טרם נוצרה רשומת פרופיל
+  }
+
   navigateTo('transactions');
 }
 
@@ -63,6 +83,8 @@ function completeLogin(userId, userEmail) {
 function logoutUser() {
   localStorage.removeItem('userId');
   localStorage.removeItem('userEmail');
+  localStorage.removeItem('userFullName');
+  localStorage.removeItem('tokenVersion');
   showAuthGate();
 }
 
@@ -70,10 +92,17 @@ function logoutUser() {
 const ROUTES = {
   transactions: { title: 'ניהול תנועות ותקציב חודשי', render: () => window.Views.renderTransactions() },
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
-  receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() }
+  receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
+  profile: { title: 'הפרופיל שלי והגדרות אבטחה', render: () => window.Views.renderProfile() }
 };
 
 function navigateTo(route) {
+  const resetToken = new URLSearchParams(window.location.search).get('resetToken');
+  if (resetToken) {
+    showAuthGate(resetToken);
+    return;
+  }
+
   const userId = localStorage.getItem('userId');
 
   // חסימת גישה לאתר אם המשתמש לא מחובר
@@ -106,6 +135,11 @@ function navigateTo(route) {
 }
 
 window.addEventListener('load', () => {
+  const resetToken = new URLSearchParams(window.location.search).get('resetToken');
+  if (resetToken) {
+    showAuthGate(resetToken);
+    return;
+  }
   const initialRoute = window.location.hash.replace('#/', '') || 'transactions';
   navigateTo(initialRoute);
 });
