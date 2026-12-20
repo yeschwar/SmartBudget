@@ -12,7 +12,7 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
-  <!-- שער התחברות: מוצג כשהמשתמש לא מחובר -->
+  <!-- שער התחברות: מוצג כשהמשתמש לא מחובר (וכן בעת איפוס סיסמה) -->
   <div id="auth-gate" class="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 p-4">
   </div>
 
@@ -44,11 +44,17 @@
             <span>🧾</span>
             <span class="font-medium">סריקת קבלות</span>
           </button>
+
+          <button data-route="profile" onclick="navigateTo('profile')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>👤</span>
+            <span class="font-medium">הפרופיל שלי</span>
+          </button>
         </nav>
       </div>
 
       <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
-        ספרינט 1 • גרסת פיתוח
+        ספרינט 2 • גרסת פיתוח
       </div>
     </aside>
 
@@ -59,7 +65,8 @@
         <h2 id="page-title" class="text-xl font-bold text-slate-800">טוען...</h2>
 
         <div class="flex items-center gap-4">
-          <div id="user-badge" class="text-sm bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg">
+          <div id="user-badge" onclick="navigateTo('profile')" title="מעבר לפרופיל שלי"
+            class="cursor-pointer hover:bg-emerald-100 transition text-sm bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg">
             מחובר
           </div>
           <button onclick="logoutUser()" class="text-sm bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-medium transition">
@@ -79,6 +86,7 @@
   <script src="views/transactions.js"></script>
   <script src="views/goals.js"></script>
   <script src="views/receipts.js"></script>
+  <script src="views/profile.js"></script>
   <!-- מנוע הניתוב והתקשורת המרכזי -->
   <script src="app.js"></script>
 </body>

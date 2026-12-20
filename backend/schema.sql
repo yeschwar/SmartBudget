@@ -84,3 +84,85 @@ ALTER TABLE transactions DISABLE ROW LEVEL SECURITY;
 GRANT SELECT, INSERT, UPDATE, DELETE
 ON TABLE expense_categories, category_budgets, transactions
 TO anon, authenticated;
+
+-- ==========================================
+-- Feature 5.2: איפוס סיסמה וניהול פרופיל
+-- ==========================================
+CREATE TABLE IF NOT EXISTS public.user_profiles (
+  user_id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL DEFAULT '',
+  token_version INTEGER NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.password_resets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON public.password_resets (token_hash);
+
+-- ==========================================
+-- Feature 5.3: תפקידים והרשאות (RBAC) ומשתמשי העסק
+-- ==========================================
+CREATE TABLE IF NOT EXISTS public.businesses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.business_members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL REFERENCES public.businesses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner', 'manager', 'employee')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (business_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_members_user_id ON public.business_members (user_id);
+CREATE INDEX IF NOT EXISTS idx_business_members_business_id ON public.business_members (business_id);
+
+CREATE TABLE IF NOT EXISTS public.business_invitations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL REFERENCES public.businesses(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('manager', 'employee')),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_business_invitations_token ON public.business_invitations (token_hash);
+
+CREATE TABLE IF NOT EXISTS public.security_audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NULL,
+  action TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  details TEXT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- הרשאות גישה מלאות ל-API וכיבוי RLS
+GRANT ALL ON TABLE
+  public.user_profiles,
+  public.password_resets,
+  public.businesses,
+  public.business_members,
+  public.business_invitations,
+  public.security_audit_logs
+TO anon, authenticated;
+
+ALTER TABLE public.user_profiles DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.password_resets DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.businesses DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.business_members DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.business_invitations DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.security_audit_logs DISABLE ROW LEVEL SECURITY;
