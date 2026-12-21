@@ -21,9 +21,22 @@ describe('Auth - Unit Tests (Validation)', () => {
   });
 
   it('validateRegistration: מאשר קלט תקין ומנרמל אימייל (רווחים ואותיות קטנות)', () => {
-    const res = validateRegistration({ email: '  Aaron@Example.COM ', password: 'password123' });
+    const res = validateRegistration({ email: '  Aaron@Example.COM ', password: 'password123', usage_mode: 'household' });
     assert.equal(res.valid, true);
-    assert.deepEqual(res.value, { email: 'aaron@example.com', password: 'password123' });
+    assert.deepEqual(res.value, {
+      email: 'aaron@example.com',
+      password: 'password123',
+      usage_mode: 'household'
+    });
+  });
+
+  it('validateRegistration: usage mode is mandatory and must be household or business (US 18)', () => {
+    const base = { email: 'a@b.com', password: 'password123' };
+    assert.equal(validateRegistration(base).valid, false);
+    assert.equal(validateRegistration({ ...base, usage_mode: '' }).valid, false);
+    assert.equal(validateRegistration({ ...base, usage_mode: 'enterprise' }).valid, false);
+    assert.equal(validateRegistration({ ...base, usage_mode: 'business' }).valid, true);
+    assert.equal(validateRegistration({ ...base, usage_mode: 'household' }).valid, true);
   });
 
   it('validateLogin: דורש אימייל תקין וסיסמה לא ריקה', () => {
@@ -88,7 +101,7 @@ describe('Auth - API Routes (mocked Supabase Auth)', () => {
       called = true;
       return {};
     };
-    const res = await post('/register', { email: 'bad', password: '12345678' });
+    const res = await post('/register', { email: 'bad', password: '12345678', usage_mode: 'household' });
     assert.equal(res.status, 400);
     assert.equal(res.body.ok, false);
     assert.equal(called, false);
@@ -99,7 +112,7 @@ describe('Auth - API Routes (mocked Supabase Auth)', () => {
       data: { user: { id: 'u-1', email, identities: [{ id: 'i-1' }] }, session: null },
       error: null
     });
-    const res = await post('/register', { email: 'New@Example.com', password: 'password123' });
+    const res = await post('/register', { email: 'New@Example.com', password: 'password123', usage_mode: 'household' });
     assert.equal(res.status, 201);
     assert.deepEqual(res.body, {
       ok: true,
@@ -109,12 +122,37 @@ describe('Auth - API Routes (mocked Supabase Auth)', () => {
     assert.equal(JSON.stringify(res.body).includes('password123'), false);
   });
 
+  it('POST /register: missing usage mode returns 400 and does not call Supabase (US 18)', async () => {
+    let called = false;
+    fakeAuth.signUp = async () => {
+      called = true;
+      return {};
+    };
+    const res = await post('/register', { email: 'a@b.com', password: 'password123' });
+    assert.equal(res.status, 400);
+    assert.equal(called, false);
+  });
+
+  it('POST /register: sends the usage mode as auth metadata (US 18)', async () => {
+    let received;
+    fakeAuth.signUp = async (args) => {
+      received = args;
+      return {
+        data: { user: { id: 'u-9', email: args.email, identities: [{ id: 'i-9' }] }, session: null },
+        error: null
+      };
+    };
+    const res = await post('/register', { email: 'biz@example.com', password: 'password123', usage_mode: 'business' });
+    assert.equal(res.status, 201);
+    assert.deepEqual(received.options, { data: { usage_mode: 'business' } });
+  });
+
   it('POST /register: הצלחה עם session (אישור אימייל כבוי) מחזירה needsConfirmation=false', async () => {
     fakeAuth.signUp = async ({ email }) => ({
       data: { user: { id: 'u-2', email, identities: [{ id: 'i-2' }] }, session: { access_token: 't' } },
       error: null
     });
-    const res = await post('/register', { email: 'a@b.com', password: 'password123' });
+    const res = await post('/register', { email: 'a@b.com', password: 'password123', usage_mode: 'household' });
     assert.equal(res.status, 201);
     assert.equal(res.body.needsConfirmation, false);
     assert.equal(res.body.session, undefined);
@@ -125,7 +163,7 @@ describe('Auth - API Routes (mocked Supabase Auth)', () => {
       data: { user: { id: 'u-3', email, identities: [] }, session: null },
       error: null
     });
-    const res = await post('/register', { email: 'a@b.com', password: 'password123' });
+    const res = await post('/register', { email: 'a@b.com', password: 'password123', usage_mode: 'household' });
     assert.equal(res.status, 409);
   });
 
@@ -134,7 +172,7 @@ describe('Auth - API Routes (mocked Supabase Auth)', () => {
       data: {},
       error: { code: 'user_already_exists', status: 422, message: 'User already registered' }
     });
-    const res = await post('/register', { email: 'a@b.com', password: 'password123' });
+    const res = await post('/register', { email: 'a@b.com', password: 'password123', usage_mode: 'household' });
     assert.equal(res.status, 409);
   });
 
@@ -142,7 +180,7 @@ describe('Auth - API Routes (mocked Supabase Auth)', () => {
     fakeAuth.signUp = async () => {
       throw new Error('network down');
     };
-    const res = await post('/register', { email: 'a@b.com', password: 'password123' });
+    const res = await post('/register', { email: 'a@b.com', password: 'password123', usage_mode: 'household' });
     assert.equal(res.status, 500);
     assert.equal(res.body.ok, false);
   });
