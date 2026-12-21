@@ -8,6 +8,7 @@ const transactionsRoutes = require('./routes/transactions');
 const goalsRoutes = require('./routes/goals');
 const receiptsRoutes = require('./routes/receipts');
 const profileRoutes = require('./routes/profile');
+const vatRoutes = require('./routes/vat');
 const businessRoutes = require('./routes/business');
 
 const app = express();
@@ -87,6 +88,7 @@ app.use('/api/transactions', transactionsRoutes);
 app.use('/api/goals', goalsRoutes);
 app.use('/api/receipts', receiptsRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/vat', vatRoutes);
 app.use('/api/business', businessRoutes);
 
 const PORT = process.env.PORT || 5000;
