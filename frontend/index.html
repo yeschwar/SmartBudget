@@ -12,7 +12,7 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
-  <!-- שער התחברות: מוצג כשהמשתמש לא מחובר (וכן בעת איפוס סיסמה) -->
+  <!-- שער התחברות: מוצג כשהמשתמש לא מחובר -->
   <div id="auth-gate" class="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 p-4">
   </div>
 
@@ -43,6 +43,12 @@
             class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
             <span>🧾</span>
             <span class="font-medium">סריקת קבלות</span>
+          </button>
+
+          <button data-route="business" onclick="navigateTo('business')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>🏢</span>
+            <span class="font-medium">העסק והצוות שלי</span>
           </button>
 
           <button data-route="profile" onclick="navigateTo('profile')"
@@ -87,6 +93,7 @@
   <script src="views/transactions.js"></script>
   <script src="views/goals.js"></script>
   <script src="views/receipts.js"></script>
+  <script src="views/business.js"></script>
   <script src="views/profile.js"></script>
   <!-- מנוע הניתוב והתקשורת המרכזי -->
   <script src="app.js"></script>
