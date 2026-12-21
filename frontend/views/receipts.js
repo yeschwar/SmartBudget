@@ -489,7 +489,9 @@ document.getElementById('takeReceiptPhoto').addEventListener('click', function (
                     </p>
 
                     <p class="text-sm text-slate-500 mt-1">
-                        הוצאה מקושרת: טרם קושרה
+                        ${receipt.linkedExpense
+                            ? `הוצאה מקושרת: ₪${Number(receipt.linkedExpense.amount).toLocaleString('he-IL')} (${escapeReceiptText(receipt.linkedExpense.date)})`
+                            : 'הוצאה מקושרת: טרם קושרה'}
                     </p>
 
                     <p class="text-xs text-slate-400 mt-2">
@@ -503,16 +505,37 @@ document.getElementById('takeReceiptPhoto').addEventListener('click', function (
                             צפייה בקבלה
                         </button>
 
+                        ${receipt.linkedExpense ? '' : `
+                        <button
+                            data-expense-receipt="${receipt.id}"
+                            class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2 rounded-lg text-sm">
+                            יצירת הוצאה מהקבלה
+                        </button>`}
+
                         <button
                             data-delete-receipt="${receipt.id}"
                             class="bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 rounded-lg text-sm">
                             מחיקת קבלה
                         </button>
                     </div>
+
+                    <div data-expense-form-for="${receipt.id}" class="hidden mt-4"></div>
                 </div>
             `;
 
             gallery.appendChild(card);
+        });
+
+        gallery.querySelectorAll('[data-expense-receipt]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const id = Number(button.dataset.expenseReceipt);
+                const receipt = receipts.find(item => item.id === id);
+                const holder = gallery.querySelector('[data-expense-form-for="' + button.dataset.expenseReceipt + '"]');
+
+                if (!receipt || !holder) return;
+
+                openExpenseForm(receipt, holder);
+            });
         });
 
         gallery.querySelectorAll('[data-view-receipt]').forEach(function (button) {
@@ -549,6 +572,108 @@ document.getElementById('takeReceiptPhoto').addEventListener('click', function (
 
                 renderGallery();
             });
+        });
+    }
+
+    // US 480: confirm the receipt details and create an expense linked to it.
+    // The expense is saved through the regular transactions API, so it counts in the budget immediately.
+    async function openExpenseForm(receipt, holder) {
+        holder.classList.remove('hidden');
+        holder.innerHTML = '<p class="text-sm text-slate-500">טוען קטגוריות...</p>';
+
+        let categories = [];
+        try {
+            const data = await apiFetch('/transactions/categories');
+            categories = data.categories || [];
+        } catch (err) {
+            holder.innerHTML = '<p class="text-sm text-red-600">טעינת הקטגוריות נכשלה</p>';
+            return;
+        }
+
+        const today = new Date().toISOString().slice(0, 10);
+        const options = categories
+            .map(function (cat) {
+                return '<option value="' + escapeReceiptText(cat.id) + '">' + escapeReceiptText(cat.name) + '</option>';
+            })
+            .join('');
+
+        holder.innerHTML = `
+            <form class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3" novalidate>
+                <p class="text-sm font-semibold text-slate-700">אישור פרטי הקבלה ויצירת הוצאה</p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <input type="number" min="0" step="0.01" data-field="amount" placeholder="סכום (₪)"
+                        class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <input type="date" data-field="date" value="${today}"
+                        class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <select data-field="category" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="">בחירת קטגוריה</option>${options}
+                    </select>
+                </div>
+                <input type="text" data-field="note" maxlength="250" placeholder="הערה (לא חובה)"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                <p data-field="error" class="hidden text-sm text-red-600"></p>
+                <div class="flex gap-2">
+                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">שמירת הוצאה</button>
+                    <button type="button" data-field="cancel" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">ביטול</button>
+                </div>
+            </form>
+        `;
+
+        const form = holder.querySelector('form');
+        const field = function (name) {
+            return form.querySelector('[data-field="' + name + '"]');
+        };
+
+        function showFormError(text) {
+            field('error').textContent = text;
+            field('error').classList.remove('hidden');
+        }
+
+        field('cancel').addEventListener('click', function () {
+            holder.classList.add('hidden');
+            holder.innerHTML = '';
+        });
+
+        form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            field('error').classList.add('hidden');
+
+            const amount = Number(field('amount').value);
+            const date = field('date').value;
+            const categoryId = field('category').value;
+
+            if (!(amount > 0)) return showFormError('יש להזין סכום חיובי');
+            if (!date) return showFormError('יש לבחור תאריך');
+            if (!categoryId) return showFormError('יש לבחור קטגוריה');
+
+            const submitButton = form.querySelector('button[type="submit"]');
+            submitButton.disabled = true;
+
+            try {
+                const res = await apiFetch('/transactions', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        type: 'expense',
+                        amount: amount,
+                        transaction_date: date,
+                        category_id: categoryId,
+                        note: field('note').value,
+                        receipt_id: String(receipt.id),
+                        receipt_name: receipt.filename
+                    })
+                });
+
+                receipt.linkedExpense = {
+                    id: res.transaction.id,
+                    amount: res.transaction.amount,
+                    date: res.transaction.transaction_date
+                };
+                showMessage('ההוצאה נוצרה מהקבלה ונכללה בתקציב.', 'success');
+                renderGallery();
+            } catch (err) {
+                submitButton.disabled = false;
+                showFormError(err.message || 'יצירת ההוצאה נכשלה');
+            }
         });
     }
 

@@ -47,7 +47,16 @@ function validateBudgetInput({ category_id, month, limit_amount }) {
 }
 
 function validateTransactionInput(input = {}, options = {}) {
-  const { type, amount, transaction_date, category_id, income_category, note } = input;
+  const {
+    type,
+    amount,
+    transaction_date,
+    category_id,
+    income_category,
+    note,
+    receipt_id,
+    receipt_name
+  } = input;
   if (type !== 'income' && type !== 'expense') {
     return { valid: false, error: 'סוג תנועה חייב להיות הכנסה או הוצאה' };
   }
@@ -76,29 +85,57 @@ function validateTransactionInput(input = {}, options = {}) {
   }
 
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, 250) : '';
+
   const roundedAmount = Math.round(num * 100) / 100;
 
-  // Optional business VAT part (US 268 / 258 / 263). Without it the stored shape is unchanged.
+  // VAT validation (US 268 / 258 / 263)
   const vat = validateVatFields(input, {
     type,
     amount: roundedAmount,
     defaultVatRate: options.defaultVatRate
   });
+
   if (!vat.valid) return vat;
 
-  return {
-    valid: true,
-    value: {
-      type,
-      amount: roundedAmount,
-      transaction_date,
-      category_id: resolvedCategoryId,
-      income_category: resolvedIncomeCategory,
-      note: cleanNote,
-      ...(vat.value || {})
-    }
+  const value = {
+    type,
+    amount: roundedAmount,
+    transaction_date,
+    category_id: resolvedCategoryId,
+    income_category: resolvedIncomeCategory,
+    note: cleanNote,
+    ...(vat.value || {})
   };
+
+  // US 480: Link an expense to the receipt it was created from.
+  if (receipt_id !== undefined && receipt_id !== null && receipt_id !== '') {
+    const cleanReceiptId =
+      typeof receipt_id === 'string' || typeof receipt_id === 'number'
+        ? String(receipt_id).trim()
+        : '';
+
+    if (type !== 'expense') {
+      return { valid: false, error: 'ניתן לקשר קבלה רק להוצאה' };
+    }
+
+    if (!cleanReceiptId || cleanReceiptId.length > 100) {
+      return { valid: false, error: 'מזהה הקבלה אינו תקין' };
+    }
+
+    value.receipt_id = cleanReceiptId;
+
+    const cleanReceiptName = typeof receipt_name === 'string'
+      ? receipt_name.trim().slice(0, 200)
+      : '';
+
+    if (cleanReceiptName) {
+      value.receipt_name = cleanReceiptName;
+    }
+  }
+
+  return { valid: true, value };
 }
+
 
 function calculateMonthlyMetrics(transactions, categories, budgets) {
   let total_income = 0;
@@ -448,6 +485,20 @@ router.post('/', async (req, res) => {
 
   const check = validateTransactionInput(body, { defaultVatRate });
   if (!check.valid) return res.status(400).json({ ok: false, error: check.error });
+
+  // US 480: one receipt creates one expense (the double click / resend protection)
+  if (check.value.receipt_id) {
+    const { data: existing, error: existingErr } = await req.supabase
+      .from('transactions')
+      .select('id')
+      .eq('user_id', req.userId)
+      .eq('receipt_id', check.value.receipt_id)
+      .maybeSingle();
+    if (existingErr) return res.status(500).json({ ok: false, error: existingErr.message });
+    if (existing) {
+      return res.status(409).json({ ok: false, error: 'כבר נוצרה הוצאה מהקבלה הזו' });
+    }
+  }
 
   const { data, error } = await req.supabase
     .from('transactions')

@@ -429,7 +429,9 @@ window.Views = window.Views || {};
                       ${window.Views.vatBadge ? window.Views.vatBadge(tx) : ''}
                     </td>
                     <td class="py-2.5 px-3 font-medium text-slate-700">${escapeHtml(tx.category_name)}</td>
-                    <td class="py-2.5 px-3 text-slate-500">${escapeHtml(tx.note || '-')}</td>
+                    <td class="py-2.5 px-3 text-slate-500">${escapeHtml(tx.note || '-')}${
+                      tx.receipt_id ? ` <span title="נוצר מקבלה: ${escapeHtml(tx.receipt_name || '')}" class="text-xs">🧾</span>` : ''
+                    }</td>
                     <td class="py-2.5 px-3 font-bold ${tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
                       ${tx.type === 'income' ? '+' : '-'}${formatMoney(tx.amount)}
                     </td>
