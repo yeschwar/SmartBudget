@@ -72,10 +72,19 @@ async function completeLogin(userId, userEmail) {
     // ממשיכים כרגיל גם אם טרם נוצרה רשומת פרופיל
   }
 
-  // אם המשתמש נכנס דרך קישור הזמנה לעסק, נעביר אותו אוטומטית למסך העסק לאישור ההזמנה
-  if (localStorage.getItem('pendingInviteToken')) {
-    navigateTo('business');
-    return;
+// US 18: load the saved usage mode
+if (window.UsageMode) {
+  await window.UsageMode.load();
+}
+
+// If the user entered through a business invitation,
+// redirect them to the business screen.
+if (localStorage.getItem('pendingInviteToken')) {
+  navigateTo('business');
+  return;
+}
+
+navigateTo('transactions');
   }
 
   navigateTo('transactions');
@@ -86,6 +95,7 @@ function logoutUser() {
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userFullName');
   localStorage.removeItem('tokenVersion');
+  localStorage.removeItem('usageMode');
   localStorage.removeItem('selectedBusinessId');
   showAuthGate();
 }
@@ -121,7 +131,15 @@ function navigateTo(route) {
   document.getElementById('app-shell').classList.remove('hidden');
   updateUserHeader();
 
-  const target = inviteToken ? 'business' : (ROUTES[route] ? route : 'transactions');
+// US 18: adapt the menus to the usage mode
+if (window.UsageMode) {
+  window.UsageMode.apply();
+  window.UsageMode.promptIfMissing();
+}
+
+const target = inviteToken
+  ? 'business'
+  : (ROUTES[route] ? route : 'transactions');
   window.location.hash = `#/${target}`;
 
   document.getElementById('page-title').textContent = ROUTES[target].title;

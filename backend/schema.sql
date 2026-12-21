@@ -167,6 +167,13 @@ ALTER TABLE public.business_members DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.business_invitations DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.security_audit_logs DISABLE ROW LEVEL SECURITY;
 
+-- ==========================================
+-- US 18: usage mode (household / business). NULL = not chosen yet (accounts created before this feature).
+-- Safe to run on an existing database.
+-- ==========================================
+ALTER TABLE public.user_profiles
+  ADD COLUMN IF NOT EXISTS usage_mode TEXT DEFAULT NULL
+    CHECK (usage_mode IS NULL OR usage_mode IN ('household', 'business'));
 
 -- ==========================================
 -- Feature 2.1: Business VAT (US 268, 258, 263)

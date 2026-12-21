@@ -8,8 +8,9 @@ const transactionsRoutes = require('./routes/transactions');
 const goalsRoutes = require('./routes/goals');
 const receiptsRoutes = require('./routes/receipts');
 const profileRoutes = require('./routes/profile');
+const usageModeRoutes = require('./routes/usageMode');
 const vatRoutes = require('./routes/vat');
-const businessRoutes = require('./routes/business');
+const businessRoutes = require('./routes/business'); 
 
 const app = express();
 app.use(cors());
@@ -88,6 +89,7 @@ app.use('/api/transactions', transactionsRoutes);
 app.use('/api/goals', goalsRoutes);
 app.use('/api/receipts', receiptsRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/usage-mode', usageModeRoutes);
 app.use('/api/vat', vatRoutes);
 app.use('/api/business', businessRoutes);
 
