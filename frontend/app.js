@@ -56,14 +56,17 @@ function showAuthGate(resetToken = '') {
   }
 }
 
+
 async function completeLogin(userId, userEmail) {
   localStorage.setItem('userId', userId);
+
   if (userEmail) {
     localStorage.setItem('userEmail', userEmail);
   }
 
   try {
     const res = await apiFetch('/profile');
+
     if (res.profile) {
       localStorage.setItem('userFullName', res.profile.full_name || '');
       localStorage.setItem('tokenVersion', String(res.profile.token_version || 1));
@@ -72,23 +75,21 @@ async function completeLogin(userId, userEmail) {
     // ממשיכים כרגיל גם אם טרם נוצרה רשומת פרופיל
   }
 
-// US 18: load the saved usage mode
-if (window.UsageMode) {
-  await window.UsageMode.load();
-}
+  // US 18: load the saved usage mode
+  if (window.UsageMode) {
+    await window.UsageMode.load();
+  }
 
-// If the user entered through a business invitation,
-// redirect them to the business screen.
-if (localStorage.getItem('pendingInviteToken')) {
-  navigateTo('business');
-  return;
-}
-
-navigateTo('transactions');
+  // If the user entered through a business invitation,
+  // redirect them to the business screen.
+  if (localStorage.getItem('pendingInviteToken')) {
+    navigateTo('business');
+    return;
   }
 
   navigateTo('transactions');
 }
+
 
 function logoutUser() {
   localStorage.removeItem('userId');
@@ -104,6 +105,7 @@ const ROUTES = {
   transactions: { title: 'ניהול תנועות ותקציב חודשי', render: () => window.Views.renderTransactions() },
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
   receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
+  invoices: { title: 'חשבוניות ללקוחות', render: () => window.Views.renderInvoices() },
   business: { title: 'העסק והצוות שלי (תפקידים והרשאות)', render: () => window.Views.renderBusiness() },
   profile: { title: 'הפרופיל שלי והגדרות אבטחה', render: () => window.Views.renderProfile() }
 };
