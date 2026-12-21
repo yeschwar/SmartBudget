@@ -45,6 +45,12 @@
             <span class="font-medium">סריקת קבלות</span>
           </button>
 
+          <button data-route="invoices" data-mode-only="business" onclick="navigateTo('invoices')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>📄</span>
+            <span class="font-medium">חשבוניות ללקוחות</span>
+          </button>
+
           <button data-route="profile" onclick="navigateTo('profile')"
             class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
             <span>👤</span>
@@ -86,6 +92,7 @@
   <script src="views/transactions.js"></script>
   <script src="views/goals.js"></script>
   <script src="views/receipts.js"></script>
+  <script src="views/invoices.js"></script>
   <script src="views/profile.js"></script>
   <!-- מנוע הניתוב והתקשורת המרכזי -->
   <script src="app.js"></script>

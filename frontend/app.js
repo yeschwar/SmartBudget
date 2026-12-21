@@ -93,6 +93,7 @@ const ROUTES = {
   transactions: { title: 'ניהול תנועות ותקציב חודשי', render: () => window.Views.renderTransactions() },
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
   receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
+  invoices: { title: 'חשבוניות ללקוחות', render: () => window.Views.renderInvoices() },
   profile: { title: 'הפרופיל שלי והגדרות אבטחה', render: () => window.Views.renderProfile() }
 };
 

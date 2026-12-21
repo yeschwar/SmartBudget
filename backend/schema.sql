@@ -166,3 +166,44 @@ ALTER TABLE public.businesses DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.business_members DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.business_invitations DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.security_audit_logs DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- US 300 / 305 / 310: customer invoices and overdue alerts. Safe to run on an existing database.
+-- ==========================================
+CREATE TABLE IF NOT EXISTS public.invoices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  invoice_number INTEGER NOT NULL CHECK (invoice_number > 0),
+  customer_name TEXT NOT NULL,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  vat_rate NUMERIC(5, 2) NOT NULL DEFAULT 18 CHECK (vat_rate >= 0 AND vat_rate <= 100),
+  net_amount NUMERIC(12, 2) NOT NULL CHECK (net_amount > 0),
+  vat_amount NUMERIC(12, 2) NOT NULL CHECK (vat_amount >= 0),
+  total_amount NUMERIC(12, 2) NOT NULL CHECK (total_amount > 0),
+  issue_date DATE NOT NULL,
+  due_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'overdue')),
+  paid_at TIMESTAMPTZ DEFAULT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (due_date >= issue_date),
+  UNIQUE (user_id, invoice_number)
+);
+
+CREATE TABLE IF NOT EXISTS public.invoice_alerts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  invoice_id UUID NOT NULL REFERENCES public.invoices(id) ON DELETE CASCADE,
+  type TEXT NOT NULL DEFAULT 'invoice_overdue',
+  message TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (invoice_id, type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_invoices_user_status_due ON public.invoices (user_id, status, due_date);
+CREATE INDEX IF NOT EXISTS idx_invoice_alerts_user ON public.invoice_alerts (user_id, is_read);
+
+ALTER TABLE public.invoices DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.invoice_alerts DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.invoices, public.invoice_alerts TO anon, authenticated;

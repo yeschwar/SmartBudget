@@ -8,6 +8,7 @@ const transactionsRoutes = require('./routes/transactions');
 const goalsRoutes = require('./routes/goals');
 const receiptsRoutes = require('./routes/receipts');
 const profileRoutes = require('./routes/profile');
+const invoicesRoutes = require('./routes/invoices');
 
 const app = express();
 app.use(cors());
@@ -69,6 +70,7 @@ app.use('/api/transactions', transactionsRoutes);
 app.use('/api/goals', goalsRoutes);
 app.use('/api/receipts', receiptsRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/invoices', invoicesRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
