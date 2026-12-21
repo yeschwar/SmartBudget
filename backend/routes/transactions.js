@@ -4,10 +4,23 @@ const router = express.Router();
 
 const DEFAULT_CATEGORIES = ['מזון וסופר', 'תחבורה ודלק', 'חשבונות ובית', 'בילויים ופנאי', 'אחר'];
 const INCOME_CATEGORIES = ['משכורת', 'מלגה', 'פרילנס / עבודה נוספת', 'מתנה / מענק', 'החזר כספי', 'אחר'];
+const VAT_INPUT_KEYS = ['vat_enabled', 'vat_rate', 'net_amount', 'vat_amount', 'customer_name', 'is_recognized'];
+const DB_PAGE_SIZE = 1000;
 
 // ==========================================
 // פונקציות עזר וולידציה (מיוצאות גם לטובת בדיקות Unit)
 // ==========================================
+
+function roundMoney(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+function formatIls(value) {
+  return `₪${roundMoney(value).toLocaleString('he-IL', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  })}`;
+}
 
 function isValidDateString(dateStr) {
   if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
@@ -20,6 +33,14 @@ function isValidMonthString(monthStr) {
   if (typeof monthStr !== 'string' || !/^\d{4}-\d{2}$/.test(monthStr)) return false;
   const m = Number(monthStr.split('-')[1]);
   return m >= 1 && m <= 12;
+}
+
+function getMonthDateRange(month) {
+  const startDate = `${month}-01`;
+  const [y, m] = month.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
+  return { startDate, endDate };
 }
 
 function validateCategoryName(name) {
@@ -42,7 +63,7 @@ function validateBudgetInput({ category_id, month, limit_amount }) {
   }
   return {
     valid: true,
-    value: { category_id, month, limit_amount: Math.round(num * 100) / 100 }
+    value: { category_id, month, limit_amount: roundMoney(num) }
   };
 }
 
@@ -57,6 +78,7 @@ function validateTransactionInput(input = {}, options = {}) {
     receipt_id,
     receipt_name
   } = input;
+
   if (type !== 'income' && type !== 'expense') {
     return { valid: false, error: 'סוג תנועה חייב להיות הכנסה או הוצאה' };
   }
@@ -85,8 +107,7 @@ function validateTransactionInput(input = {}, options = {}) {
   }
 
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, 250) : '';
-
-  const roundedAmount = Math.round(num * 100) / 100;
+  const roundedAmount = roundMoney(num);
 
   // VAT validation (US 268 / 258 / 263)
   const vat = validateVatFields(input, {
@@ -124,9 +145,8 @@ function validateTransactionInput(input = {}, options = {}) {
 
     value.receipt_id = cleanReceiptId;
 
-    const cleanReceiptName = typeof receipt_name === 'string'
-      ? receipt_name.trim().slice(0, 200)
-      : '';
+    const cleanReceiptName =
+      typeof receipt_name === 'string' ? receipt_name.trim().slice(0, 200) : '';
 
     if (cleanReceiptName) {
       value.receipt_name = cleanReceiptName;
@@ -136,11 +156,53 @@ function validateTransactionInput(input = {}, options = {}) {
   return { valid: true, value };
 }
 
+// US 215 & US 220: הפקת התראה אחת בלבד (ללא כפילויות) עבור קטגוריה עם תקרה
+function buildBudgetAlert({ category_id, category_name, month, spent_amount, limit_amount }) {
+  if (limit_amount === null || limit_amount === undefined || limit_amount <= 0) {
+    return null;
+  }
 
-function calculateMonthlyMetrics(transactions, categories, budgets) {
+  const spent = roundMoney(spent_amount);
+  const limit = roundMoney(limit_amount);
+  const remaining_amount = roundMoney(limit - spent);
+  const utilization_percent = Math.round((spent / limit) * 1000) / 10;
+  const is_exceeded = spent > limit;
+  const is_approaching = !is_exceeded && utilization_percent >= 80;
+
+  if (!is_exceeded && !is_approaching) {
+    return null;
+  }
+
+  const exceeded_amount = is_exceeded ? roundMoney(spent - limit) : 0;
+  const type = is_exceeded ? 'exceeded_100' : 'approaching_80';
+  const level = is_exceeded ? 'exceeded' : 'warning';
+  const dedup_key = month ? `${month}:${category_id}:${type}` : `${category_id}:${type}`;
+
+  const message = is_exceeded
+    ? `חריגה מתקרת התקציב ב-${category_name}: נוצלו ${utilization_percent}% (חריגה של ${formatIls(exceeded_amount)}).`
+    : `התקרבות לתקרת התקציב ב-${category_name}: נוצלו ${utilization_percent}% (נותרו ${formatIls(Math.max(remaining_amount, 0))}).`;
+
+  return {
+    id: dedup_key,
+    dedup_key,
+    type,
+    level,
+    category_id,
+    category_name,
+    month: month || null,
+    spent_amount: spent,
+    limit_amount: limit,
+    remaining_amount,
+    exceeded_amount,
+    utilization_percent,
+    message
+  };
+}
+
+function calculateMonthlyMetrics(transactions, categories, budgets, month = null) {
   let total_income = 0;
   let total_expenses = 0;
-  const spentByCategory = {};
+  const spentByCategory = new Map();
 
   for (const tx of transactions) {
     const amt = Number(tx.amount) || 0;
@@ -149,38 +211,171 @@ function calculateMonthlyMetrics(transactions, categories, budgets) {
     } else if (tx.type === 'expense') {
       total_expenses += amt;
       if (tx.category_id) {
-        spentByCategory[tx.category_id] = (spentByCategory[tx.category_id] || 0) + amt;
+        spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) || 0) + amt);
       }
     }
   }
 
-  const budgetMap = {};
+  const budgetMap = new Map();
   for (const b of budgets) {
-    budgetMap[b.category_id] = Number(b.limit_amount) || 0;
+    budgetMap.set(b.category_id, Number(b.limit_amount) || 0);
   }
 
+  const budget_alerts = [];
+
   const category_summary = categories.map((cat) => {
-    const spent = Math.round((spentByCategory[cat.id] || 0) * 100) / 100;
-    const limit = budgetMap[cat.id] ?? null;
-    const remaining = limit !== null ? Math.round((limit - spent) * 100) / 100 : null;
+    const spent = roundMoney(spentByCategory.get(cat.id) || 0);
+    const limit = budgetMap.has(cat.id) ? budgetMap.get(cat.id) : null;
+    const remaining = limit !== null ? roundMoney(limit - spent) : null;
     const utilization_percent = limit && limit > 0 ? Math.round((spent / limit) * 1000) / 10 : null;
+    const is_exceeded = limit !== null && spent > limit;
+    const is_approaching = !is_exceeded && utilization_percent !== null && utilization_percent >= 80;
+    const exceeded_amount = is_exceeded ? roundMoney(spent - limit) : 0;
+    const alert_level =
+      limit === null ? 'none' : is_exceeded ? 'exceeded' : is_approaching ? 'warning' : 'normal';
+
+    const alert = buildBudgetAlert({
+      category_id: cat.id,
+      category_name: cat.name,
+      month,
+      spent_amount: spent,
+      limit_amount: limit
+    });
+    if (alert) budget_alerts.push(alert);
+
     return {
       category_id: cat.id,
       category_name: cat.name,
       spent_amount: spent,
       limit_amount: limit,
       remaining_amount: remaining,
+      exceeded_amount,
       utilization_percent,
-      is_exceeded: limit !== null && spent > limit
+      is_exceeded,
+      is_approaching,
+      alert_level
     };
   });
 
+  // חריגות אדומיות מופיעות לפני התראות התקרבות כתומות
+  budget_alerts.sort((a, b) => {
+    if (a.type === b.type) return b.utilization_percent - a.utilization_percent;
+    return a.type === 'exceeded_100' ? -1 : 1;
+  });
+
   return {
-    total_income: Math.round(total_income * 100) / 100,
-    total_expenses: Math.round(total_expenses * 100) / 100,
-    balance: Math.round((total_income - total_expenses) * 100) / 100,
-    category_summary
+    total_income: roundMoney(total_income),
+    total_expenses: roundMoney(total_expenses),
+    balance: roundMoney(total_income - total_expenses),
+    category_summary,
+    budget_alerts
   };
+}
+
+// שליפה מדורגת תומכת ב-5,000+ תנועות (עוקפת מגבלת 1,000 שורות של Supabase/PostgREST)
+async function fetchAllMonthTransactions(supabase, userId, startDate, endDate, categoryId = null) {
+  const buildQuery = () => {
+    let q = supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', userId)
+      .gte('transaction_date', startDate)
+      .lte('transaction_date', endDate);
+    if (categoryId) q = q.eq('category_id', categoryId);
+    return q.order('transaction_date', { ascending: false });
+  };
+
+  const probe = buildQuery();
+  if (typeof probe.range !== 'function') {
+    return probe;
+  }
+
+  const allRows = [];
+  let from = 0;
+
+  while (true) {
+    const res = await buildQuery().range(from, from + DB_PAGE_SIZE - 1);
+    if (res.error) return res;
+    const batch = res.data || [];
+    allRows.push(...batch);
+    if (batch.length < DB_PAGE_SIZE) break;
+    from += DB_PAGE_SIZE;
+  }
+
+  return { data: allRows, error: null };
+}
+
+async function resolveDefaultVatRate(supabase, userId, body) {
+  let defaultVatRate = DEFAULT_VAT_RATE;
+  const hasRate = body.vat_rate !== undefined && body.vat_rate !== null && body.vat_rate !== '';
+  if (parseBool(body.vat_enabled, false) && !hasRate) {
+    const settings = await supabase
+      .from('business_settings')
+      .select('default_vat_rate')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (settings.data) defaultVatRate = Number(settings.data.default_vat_rate);
+  }
+  return defaultVatRate;
+}
+
+// מחשב את ההתראה העדכנית לקטגוריה בודדת אחרי הוספה/עריכה, כולל האם זו יצירה ראשונה או עדכון ללא כפילות
+async function computeCategoryBudgetAlert(supabase, userId, categoryId, month, newTxAmount, oldContribution = 0) {
+  if (!categoryId || !month) return null;
+
+  const budgetRes = await supabase
+    .from('category_budgets')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('category_id', categoryId)
+    .eq('month', month)
+    .maybeSingle();
+
+  if (budgetRes.error || !budgetRes.data) return null;
+
+  const limitAmount = Number(budgetRes.data.limit_amount) || 0;
+  if (limitAmount <= 0) return null;
+
+  const { startDate, endDate } = getMonthDateRange(month);
+  const [catRes, txRes] = await Promise.all([
+    supabase
+      .from('expense_categories')
+      .select('id, name')
+      .eq('id', categoryId)
+      .eq('user_id', userId)
+      .maybeSingle(),
+    fetchAllMonthTransactions(supabase, userId, startDate, endDate, categoryId)
+  ]);
+
+  if (catRes.error || !catRes.data || txRes.error) return null;
+
+  let spentAfter = 0;
+  for (const tx of txRes.data || []) {
+    if (tx.type === 'expense') spentAfter += Number(tx.amount) || 0;
+  }
+  spentAfter = roundMoney(spentAfter);
+  const spentBefore = roundMoney(Math.max(0, spentAfter - (Number(newTxAmount) || 0) + (Number(oldContribution) || 0)));
+
+  const alertAfter = buildBudgetAlert({
+    category_id: categoryId,
+    category_name: catRes.data.name,
+    month,
+    spent_amount: spentAfter,
+    limit_amount: limitAmount
+  });
+
+  if (!alertAfter) return null;
+
+  const alertBefore = buildBudgetAlert({
+    category_id: categoryId,
+    category_name: catRes.data.name,
+    month,
+    spent_amount: spentBefore,
+    limit_amount: limitAmount
+  });
+
+  const action = alertBefore && alertBefore.type === alertAfter.type ? 'updated' : 'created';
+  return { ...alertAfter, action };
 }
 
 // Middleware: אימות משתמש מחובר
@@ -204,7 +399,6 @@ router.get('/categories', async (req, res) => {
 
   if (error) return res.status(500).json({ ok: false, error: error.message });
 
-  // אתחול קטגוריות ברירת מחדל אם למשתמש אין עדיין קטגוריות
   if (!data || data.length === 0) {
     const rows = DEFAULT_CATEGORIES.map((name) => ({ user_id: req.userId, name }));
     const inserted = await req.supabase.from('expense_categories').insert(rows).select();
@@ -273,7 +467,6 @@ router.get('/categories/:id/usage', async (req, res) => {
 
 router.delete('/categories/:id', async (req, res) => {
   const categoryId = req.params.id;
-  // תומך גם ב-body וגם ב-query string כדי למנוע בעיות בפרוקסי/לקוחות שמסירים body מ-DELETE
   const reassignToId = req.body?.reassign_to_category_id || req.query?.reassign_to || null;
 
   const existingCat = await req.supabase
@@ -394,7 +587,7 @@ router.post('/budgets', async (req, res) => {
 });
 
 // ==========================================
-// US-1 & US-2: שליפת תנועות + סיכום חודשי, והוספת הכנסה / הוצאה
+// US-1, US-2, US-183, US-204, US-215, US-220: תנועות, עריכה, מחיקה, סיכום והתראות
 // ==========================================
 
 router.get('/', async (req, res) => {
@@ -404,19 +597,10 @@ router.get('/', async (req, res) => {
     return res.status(400).json({ ok: false, error: 'פרמטר חודש לא תקין' });
   }
 
-  const startDate = `${month}-01`;
-  const [y, m] = month.split('-').map(Number);
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
+  const { startDate, endDate } = getMonthDateRange(month);
 
   const [txRes, catRes, budRes] = await Promise.all([
-    req.supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', req.userId)
-      .gte('transaction_date', startDate)
-      .lte('transaction_date', endDate)
-      .order('transaction_date', { ascending: false }),
+    fetchAllMonthTransactions(req.supabase, req.userId, startDate, endDate),
     req.supabase
       .from('expense_categories')
       .select('*')
@@ -440,18 +624,18 @@ router.get('/', async (req, res) => {
     if (!seeded.error && seeded.data) categories = seeded.data;
   }
 
-  const catNameById = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+  const catNameById = new Map(categories.map((c) => [c.id, c.name]));
   const enrichedTransactions = (txRes.data || []).map((tx) => ({
     ...tx,
     category_name:
       tx.type === 'income'
         ? tx.income_category || 'הכנסה כללית'
         : tx.category_id
-          ? catNameById[tx.category_id] || 'ללא קטגוריה'
+          ? catNameById.get(tx.category_id) || 'ללא קטגוריה'
           : 'ללא קטגוריה'
   }));
 
-  const metrics = calculateMonthlyMetrics(enrichedTransactions, categories, budRes.data || []);
+  const metrics = calculateMonthlyMetrics(enrichedTransactions, categories, budRes.data || [], month);
 
   res.json({
     ok: true,
@@ -464,25 +648,14 @@ router.get('/', async (req, res) => {
       total_expenses: metrics.total_expenses,
       balance: metrics.balance
     },
-    category_summary: metrics.category_summary
+    category_summary: metrics.category_summary,
+    budget_alerts: metrics.budget_alerts
   });
 });
 
 router.post('/', async (req, res) => {
   const body = req.body || {};
-
-  // When VAT is requested without an explicit rate, fall back to the business default rate.
-  let defaultVatRate = DEFAULT_VAT_RATE;
-  const hasRate = body.vat_rate !== undefined && body.vat_rate !== null && body.vat_rate !== '';
-  if (parseBool(body.vat_enabled, false) && !hasRate) {
-    const settings = await req.supabase
-      .from('business_settings')
-      .select('default_vat_rate')
-      .eq('user_id', req.userId)
-      .maybeSingle();
-    if (settings.data) defaultVatRate = Number(settings.data.default_vat_rate);
-  }
-
+  const defaultVatRate = await resolveDefaultVatRate(req.supabase, req.userId, body);
   const check = validateTransactionInput(body, { defaultVatRate });
   if (!check.valid) return res.status(400).json({ ok: false, error: check.error });
 
@@ -507,7 +680,129 @@ router.post('/', async (req, res) => {
     .single();
 
   if (error) return res.status(500).json({ ok: false, error: error.message });
-  res.status(201).json({ ok: true, transaction: data });
+
+  const budget_alert =
+    data.type === 'expense'
+      ? await computeCategoryBudgetAlert(
+          req.supabase,
+          req.userId,
+          data.category_id,
+          data.transaction_date.slice(0, 7),
+          data.amount,
+          0
+        )
+      : null;
+
+  res.status(201).json({ ok: true, transaction: data, budget_alert });
+});
+
+router.put('/:id', async (req, res) => {
+  const txId = req.params.id;
+  const body = req.body || {};
+
+  const existing = await req.supabase
+    .from('transactions')
+    .select('*')
+    .eq('id', txId)
+    .eq('user_id', req.userId)
+    .maybeSingle();
+
+  if (existing.error) return res.status(500).json({ ok: false, error: existing.error.message });
+  if (!existing.data) {
+    return res.status(404).json({ ok: false, error: 'התנועה לא נמצאה' });
+  }
+
+  // מניעת הפיכת הוצאה המקושרת לקבלה להכנסה
+  if (existing.data.receipt_id && body.type === 'income') {
+    return res.status(400).json({ ok: false, error: 'לא ניתן לשנות הוצאה שמקושרת לקבלה להכנסה' });
+  }
+
+  // שימור מע"מ קיים במקרה שקריאת API חלקית לא שלחה אף שדה מע"מ
+  const hasAnyVatField = VAT_INPUT_KEYS.some((k) =>
+    Object.prototype.hasOwnProperty.call(body, k)
+  );
+  const inputForValidation =
+    !hasAnyVatField &&
+    existing.data.vat_rate !== null &&
+    existing.data.vat_rate !== undefined &&
+    existing.data.type === body.type
+      ? {
+          ...body,
+          vat_enabled: true,
+          vat_rate: Number(existing.data.vat_rate),
+          ...(existing.data.customer_name !== null && existing.data.customer_name !== undefined
+            ? { customer_name: existing.data.customer_name }
+            : {}),
+          ...(existing.data.is_recognized !== null && existing.data.is_recognized !== undefined
+            ? { is_recognized: existing.data.is_recognized }
+            : {})
+        }
+      : body;
+
+  const defaultVatRate = await resolveDefaultVatRate(req.supabase, req.userId, inputForValidation);
+  const check = validateTransactionInput(inputForValidation, { defaultVatRate });
+  if (!check.valid) return res.status(400).json({ ok: false, error: check.error });
+
+  if (check.value.type === 'expense') {
+    const catCheck = await req.supabase
+      .from('expense_categories')
+      .select('id')
+      .eq('id', check.value.category_id)
+      .eq('user_id', req.userId)
+      .maybeSingle();
+
+    if (catCheck.error) return res.status(500).json({ ok: false, error: catCheck.error.message });
+    if (!catCheck.data) {
+      return res.status(400).json({ ok: false, error: 'הקטגוריה שנבחרה לא נמצאה' });
+    }
+  }
+
+  // שמירה על ייחודיות receipt_id אם הוא עודכן ידנית
+  if (check.value.receipt_id && check.value.receipt_id !== existing.data.receipt_id) {
+    const dupRes = await req.supabase
+      .from('transactions')
+      .select('id')
+      .eq('user_id', req.userId)
+      .eq('receipt_id', check.value.receipt_id)
+      .maybeSingle();
+    if (dupRes.error) return res.status(500).json({ ok: false, error: dupRes.error.message });
+    if (dupRes.data && String(dupRes.data.id) !== String(txId)) {
+      return res.status(409).json({ ok: false, error: 'כבר נוצרה הוצאה מהקבלה הזו' });
+    }
+  }
+
+  const { data, error } = await req.supabase
+    .from('transactions')
+    .update(check.value)
+    .eq('id', txId)
+    .eq('user_id', req.userId)
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ ok: false, error: error.message });
+
+  const newMonth = data.transaction_date.slice(0, 7);
+  const oldMonth = existing.data.transaction_date ? String(existing.data.transaction_date).slice(0, 7) : null;
+  const oldContribution =
+    existing.data.type === 'expense' &&
+    String(existing.data.category_id) === String(data.category_id) &&
+    oldMonth === newMonth
+      ? Number(existing.data.amount) || 0
+      : 0;
+
+  const budget_alert =
+    data.type === 'expense'
+      ? await computeCategoryBudgetAlert(
+          req.supabase,
+          req.userId,
+          data.category_id,
+          newMonth,
+          data.amount,
+          oldContribution
+        )
+      : null;
+
+  res.json({ ok: true, transaction: data, budget_alert });
 });
 
 router.delete('/:id', async (req, res) => {
@@ -531,6 +826,7 @@ router.helpers = {
   validateCategoryName,
   validateBudgetInput,
   validateTransactionInput,
+  buildBudgetAlert,
   calculateMonthlyMetrics
 };
 
