@@ -166,3 +166,11 @@ ALTER TABLE public.businesses DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.business_members DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.business_invitations DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.security_audit_logs DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- US 480: link an expense to the receipt it was created from. Safe to run on an existing database.
+-- ==========================================
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS receipt_id TEXT DEFAULT NULL;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS receipt_name TEXT DEFAULT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_user_receipt
+  ON transactions (user_id, receipt_id) WHERE receipt_id IS NOT NULL;
