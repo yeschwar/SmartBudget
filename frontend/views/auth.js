@@ -51,6 +51,18 @@ window.Views.renderAuth = function (container, options = {}) {
             class="w-full border border-slate-300 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-left">
         </div>
 
+        <div id="auth-usage-wrap" class="hidden">
+          <span class="block text-sm font-medium text-slate-700 mb-1">מצב שימוש</span>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2.5 cursor-pointer text-sm">
+              <input type="radio" name="auth-usage-mode" value="household" class="accent-emerald-600"> 🏠 משק בית
+            </label>
+            <label class="flex items-center gap-2 border border-slate-300 rounded-xl px-3 py-2.5 cursor-pointer text-sm">
+              <input type="radio" name="auth-usage-mode" value="business" class="accent-emerald-600"> 💼 עסקי
+            </label>
+          </div>
+        </div>
+
         <p id="auth-error" class="hidden text-sm bg-rose-50 text-rose-700 border border-rose-200 rounded-xl px-3 py-2" role="alert"></p>
         <p id="auth-info" class="hidden text-sm bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl px-3 py-2"></p>
 
@@ -128,6 +140,7 @@ window.Views.renderAuth = function (container, options = {}) {
     $('auth-password-wrap').classList.toggle('hidden', isForgot);
     $('auth-forgot-link').classList.toggle('hidden', !isLogin);
     $('auth-confirm-wrap').classList.toggle('hidden', !isRegister && !isReset);
+    $('auth-usage-wrap').classList.toggle('hidden', !isRegister);
     $('auth-password-hint').classList.toggle('hidden', !isRegister && !isReset);
 
     $('auth-password-label').textContent = isReset ? 'סיסמה חדשה' : 'סיסמה';
@@ -139,6 +152,11 @@ window.Views.renderAuth = function (container, options = {}) {
     else if (isReset) submitBtn.textContent = 'שמירת סיסמה חדשה';
 
     clearMessages();
+  }
+
+  function selectedUsageMode() {
+    const checked = target.querySelector('input[name="auth-usage-mode"]:checked');
+    return checked ? checked.value : '';
   }
 
   function validate(email, password, confirm) {
@@ -157,6 +175,9 @@ window.Views.renderAuth = function (container, options = {}) {
       }
       if (password !== confirm) {
         return 'הסיסמאות אינן תואמות';
+      }
+      if (mode === 'register' && !selectedUsageMode()) {
+        return 'יש לבחור מצב שימוש: משק בית או עסקי';
       }
     }
     return null;
@@ -202,7 +223,9 @@ window.Views.renderAuth = function (container, options = {}) {
       const endpoint = mode === 'register' ? '/auth/register' : '/auth/login';
       const data = await apiFetch(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(
+          mode === 'register' ? { email, password, usage_mode: selectedUsageMode() } : { email, password }
+        ),
       });
 
       if (mode === 'register' && data.needsConfirmation) {

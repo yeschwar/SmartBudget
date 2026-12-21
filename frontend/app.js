@@ -76,6 +76,11 @@ async function completeLogin(userId, userEmail) {
     // ממשיכים כרגיל גם אם טרם נוצרה רשומת פרופיל
   }
 
+  // US 18: load the saved usage mode (household / business)
+  if (window.UsageMode) {
+    await window.UsageMode.load();
+  }
+
   navigateTo('transactions');
 }
 
@@ -85,6 +90,7 @@ function logoutUser() {
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userFullName');
   localStorage.removeItem('tokenVersion');
+  localStorage.removeItem('usageMode');
   showAuthGate();
 }
 
@@ -115,6 +121,12 @@ function navigateTo(route) {
   document.getElementById('auth-gate').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
   updateUserHeader();
+
+  // US 18: adapt the menus to the usage mode; accounts without a mode are asked once
+  if (window.UsageMode) {
+    window.UsageMode.apply();
+    window.UsageMode.promptIfMissing();
+  }
 
   const target = ROUTES[route] ? route : 'transactions';
   window.location.hash = `#/${target}`;

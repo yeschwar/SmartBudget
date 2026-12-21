@@ -59,6 +59,9 @@ window.Views.renderProfile = async function () {
         </form>
       </div>
 
+      <!-- כרטיס: מצב שימוש (משק בית / עסקי) -->
+      <div id="prof-usage-mode-card"></div>
+
       <!-- כרטיס 2: שינוי סיסמה -->
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <h3 class="text-lg font-bold text-slate-800 mb-1">שינוי סיסמה</h3>
@@ -117,6 +120,8 @@ window.Views.renderProfile = async function () {
       </div>
     </div>
   `;
+
+  window.Views.mountUsageModeCard(document.getElementById('prof-usage-mode-card'));
 
   const initialEmail = (profile.email || '').trim().toLowerCase();
   const emailInput = document.getElementById('prof-email');

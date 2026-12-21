@@ -1,5 +1,6 @@
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
+const { isValidUsageMode } = require('../services/usageMode');
 const router = express.Router();
 
 // ==========================================
@@ -64,7 +65,12 @@ function validateRegistration(payload) {
   if (password.length > MAX_PASSWORD_LENGTH) {
     return { valid: false, error: `הסיסמה ארוכה מדי (עד ${MAX_PASSWORD_LENGTH} תווים)` };
   }
-  return { valid: true, value: { email, password } };
+  // The usage mode (household / business) is mandatory at registration.
+  const usageMode = typeof payload?.usage_mode === 'string' ? payload.usage_mode : '';
+  if (!isValidUsageMode(usageMode)) {
+    return { valid: false, error: 'יש לבחור מצב שימוש: משק בית או עסקי' };
+  }
+  return { valid: true, value: { email, password, usage_mode: usageMode } };
 }
 
 function validateLogin(payload) {
@@ -100,8 +106,13 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    const { email, password } = validation.value;
-    const { data, error } = await authClientFactory.create().auth.signUp({ email, password });
+    const { email, password, usage_mode } = validation.value;
+    const { data, error } = await authClientFactory.create().auth.signUp({
+      email,
+      password,
+      // Kept in the auth metadata as a backup of the chosen mode.
+      options: { data: { usage_mode } }
+    });
 
     if (error) {
       const message = String(error.message || '').toLowerCase();
@@ -127,6 +138,16 @@ router.post('/register', async (req, res) => {
     // כשאישור אימייל מופעל ב-Supabase, אימייל קיים מחזיר "משתמש" עם identities ריק
     if (Array.isArray(user.identities) && user.identities.length === 0) {
       return res.status(409).json({ ok: false, error: 'כתובת האימייל הזו כבר רשומה במערכת' });
+    }
+
+    // Store the chosen usage mode on the profile (best effort: registration itself already succeeded).
+    if (req.supabase) {
+      const saved = await req.supabase
+        .from('user_profiles')
+        .upsert([{ user_id: user.id, usage_mode, updated_at: new Date().toISOString() }], { onConflict: 'user_id' });
+      if (saved.error) {
+        logAuthEvent('WARN', 'register_usage_mode_not_saved', { userId: user.id, code: saved.error.code });
+      }
     }
 
     const needsConfirmation = !data.session;
