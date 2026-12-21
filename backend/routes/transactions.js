@@ -1,4 +1,5 @@
 const express = require('express');
+const { DEFAULT_VAT_RATE, parseBool, validateVatFields } = require('../services/vat');
 const router = express.Router();
 
 const DEFAULT_CATEGORIES = ['מזון וסופר', 'תחבורה ודלק', 'חשבונות ובית', 'בילויים ופנאי', 'אחר'];
@@ -45,7 +46,8 @@ function validateBudgetInput({ category_id, month, limit_amount }) {
   };
 }
 
-function validateTransactionInput({ type, amount, transaction_date, category_id, income_category, note }) {
+function validateTransactionInput(input = {}, options = {}) {
+  const { type, amount, transaction_date, category_id, income_category, note } = input;
   if (type !== 'income' && type !== 'expense') {
     return { valid: false, error: 'סוג תנועה חייב להיות הכנסה או הוצאה' };
   }
@@ -74,15 +76,26 @@ function validateTransactionInput({ type, amount, transaction_date, category_id,
   }
 
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, 250) : '';
+  const roundedAmount = Math.round(num * 100) / 100;
+
+  // Optional business VAT part (US 268 / 258 / 263). Without it the stored shape is unchanged.
+  const vat = validateVatFields(input, {
+    type,
+    amount: roundedAmount,
+    defaultVatRate: options.defaultVatRate
+  });
+  if (!vat.valid) return vat;
+
   return {
     valid: true,
     value: {
       type,
-      amount: Math.round(num * 100) / 100,
+      amount: roundedAmount,
       transaction_date,
       category_id: resolvedCategoryId,
       income_category: resolvedIncomeCategory,
-      note: cleanNote
+      note: cleanNote,
+      ...(vat.value || {})
     }
   };
 }
@@ -419,7 +432,21 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const check = validateTransactionInput(req.body || {});
+  const body = req.body || {};
+
+  // When VAT is requested without an explicit rate, fall back to the business default rate.
+  let defaultVatRate = DEFAULT_VAT_RATE;
+  const hasRate = body.vat_rate !== undefined && body.vat_rate !== null && body.vat_rate !== '';
+  if (parseBool(body.vat_enabled, false) && !hasRate) {
+    const settings = await req.supabase
+      .from('business_settings')
+      .select('default_vat_rate')
+      .eq('user_id', req.userId)
+      .maybeSingle();
+    if (settings.data) defaultVatRate = Number(settings.data.default_vat_rate);
+  }
+
+  const check = validateTransactionInput(body, { defaultVatRate });
   if (!check.valid) return res.status(400).json({ ok: false, error: check.error });
 
   const { data, error } = await req.supabase

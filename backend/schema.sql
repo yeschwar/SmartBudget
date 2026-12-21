@@ -174,3 +174,26 @@ ALTER TABLE public.security_audit_logs DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_profiles
   ADD COLUMN IF NOT EXISTS usage_mode TEXT DEFAULT NULL
     CHECK (usage_mode IS NULL OR usage_mode IN ('household', 'business'));
+
+-- ==========================================
+-- Feature 2.1: Business VAT (US 268, 258, 263)
+-- Safe to run on an existing database.
+-- transactions.amount stays the GROSS total (VAT included).
+-- ==========================================
+ALTER TABLE transactions
+  ADD COLUMN IF NOT EXISTS vat_rate NUMERIC(5, 2) DEFAULT NULL
+    CHECK (vat_rate IS NULL OR (vat_rate >= 0 AND vat_rate <= 100)),
+  ADD COLUMN IF NOT EXISTS net_amount NUMERIC(12, 2) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS vat_amount NUMERIC(12, 2) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS customer_name TEXT DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS is_recognized BOOLEAN DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS public.business_settings (
+  user_id TEXT PRIMARY KEY,
+  default_vat_rate NUMERIC(5, 2) NOT NULL DEFAULT 18
+    CHECK (default_vat_rate >= 0 AND default_vat_rate <= 100),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.business_settings DISABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.business_settings TO anon, authenticated;

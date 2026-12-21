@@ -36,7 +36,9 @@ window.Views = window.Views || {};
       const data = await apiFetch(`/transactions?month=${selectedMonth}`);
       cachedCategories = data.categories || [];
       cachedIncomeCategories = data.income_categories || []; // <-- להוסיף את השורה הזאת
+      if (window.Views.loadVatSettings) await window.Views.loadVatSettings();
       renderDashboardContent(data);
+      if (window.Views.renderVatPanel) await window.Views.renderVatPanel(selectedMonth);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -169,12 +171,16 @@ window.Views = window.Views || {};
             class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-emerald-500">
         </div>
 
+        <div id="tx-vat-fields"></div>
+
         <button type="submit"
           class="w-full py-2.5 rounded-xl text-white font-semibold text-sm transition ${isExpense ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}">
           ${isExpense ? 'שמור הוצאה' : 'שמור הכנסה'}
         </button>
       </form>
     `;
+
+    if (window.Views.mountVatFields) window.Views.mountVatFields({ isExpense });
 
     document.getElementById('tab-expense').onclick = () => {
       activeFormTab = 'expense';
@@ -204,10 +210,22 @@ window.Views = window.Views || {};
         return showToast('יש לבחור קטגוריה עבור הוצאה', true);
       }
 
+      const vatPayload = window.Views.getVatPayload ? window.Views.getVatPayload() : {};
+      const vatError = window.Views.validateVatPayload ? window.Views.validateVatPayload(vatPayload) : '';
+      if (vatError) return showToast(vatError, true);
+
       try {
         await apiFetch('/transactions', {
           method: 'POST',
-          body: JSON.stringify({ type: activeFormTab, amount, transaction_date, category_id, income_category, note })
+          body: JSON.stringify({
+            type: activeFormTab,
+            amount,
+            transaction_date,
+            category_id,
+            income_category,
+            note,
+            ...vatPayload
+          })
         });
         showToast(activeFormTab === 'expense' ? 'ההוצאה נשמרה ונוספה לניצול התקציב' : 'ההכנסה נשמרה בהצלחה');
         selectedMonth = transaction_date.slice(0, 7);
@@ -408,6 +426,7 @@ window.Views = window.Views || {};
                       }">
                         ${tx.type === 'income' ? 'הכנסה' : 'הוצאה'}
                       </span>
+                      ${window.Views.vatBadge ? window.Views.vatBadge(tx) : ''}
                     </td>
                     <td class="py-2.5 px-3 font-medium text-slate-700">${escapeHtml(tx.category_name)}</td>
                     <td class="py-2.5 px-3 text-slate-500">${escapeHtml(tx.note || '-')}</td>
@@ -459,6 +478,8 @@ window.Views = window.Views || {};
         <div id="tx-form-container" class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm"></div>
         <div id="tx-budget-panel" class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm"></div>
       </div>
+
+      <div id="tx-vat-panel" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-6"></div>
 
       <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <h4 class="font-bold text-slate-800 text-base mb-3">רשימת תנועות בחודש הנבחר</h4>

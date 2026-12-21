@@ -1,7 +1,6 @@
 const API_BASE = 'http://localhost:5000/api';
 window.Views = window.Views || {};
 
-// פונקציית עזר מרכזית לכל קריאות ה-API (מצרפת userId ו-tokenVersion אוטומטית)
 async function apiFetch(endpoint, options = {}) {
   const userId = localStorage.getItem('userId') || '';
   const tokenVersion = localStorage.getItem('tokenVersion') || '';
@@ -30,7 +29,6 @@ async function apiFetch(endpoint, options = {}) {
   return data;
 }
 
-// עדכון תצוגת המשתמש המחובר בסרגל העליון
 function updateUserHeader() {
   const userId = localStorage.getItem('userId');
   const userEmail = localStorage.getItem('userEmail');
@@ -43,7 +41,6 @@ function updateUserHeader() {
   }
 }
 
-// הצגת מסך הכניסה (או איפוס סיסמה) והסתרת האתר הפנימי
 function showAuthGate(resetToken = '') {
   const authGate = document.getElementById('auth-gate');
   const appShell = document.getElementById('app-shell');
@@ -59,7 +56,6 @@ function showAuthGate(resetToken = '') {
   }
 }
 
-// פונקציה שאהרון קורא לה מיד לאחר התחברות / הרשמה מוצלחת
 async function completeLogin(userId, userEmail) {
   localStorage.setItem('userId', userId);
   if (userEmail) {
@@ -76,59 +72,74 @@ async function completeLogin(userId, userEmail) {
     // ממשיכים כרגיל גם אם טרם נוצרה רשומת פרופיל
   }
 
-  // US 18: load the saved usage mode (household / business)
-  if (window.UsageMode) {
-    await window.UsageMode.load();
+// US 18: load the saved usage mode
+if (window.UsageMode) {
+  await window.UsageMode.load();
+}
+
+// If the user entered through a business invitation,
+// redirect them to the business screen.
+if (localStorage.getItem('pendingInviteToken')) {
+  navigateTo('business');
+  return;
+}
+
+navigateTo('transactions');
   }
 
   navigateTo('transactions');
 }
 
-// התנתקות וחזרה למסך הכניסה
 function logoutUser() {
   localStorage.removeItem('userId');
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userFullName');
   localStorage.removeItem('tokenVersion');
   localStorage.removeItem('usageMode');
+  localStorage.removeItem('selectedBusinessId');
   showAuthGate();
 }
 
-// מפת המסכים הפנימיים של האתר
 const ROUTES = {
   transactions: { title: 'ניהול תנועות ותקציב חודשי', render: () => window.Views.renderTransactions() },
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
   receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
+  business: { title: 'העסק והצוות שלי (תפקידים והרשאות)', render: () => window.Views.renderBusiness() },
   profile: { title: 'הפרופיל שלי והגדרות אבטחה', render: () => window.Views.renderProfile() }
 };
 
 function navigateTo(route) {
-  const resetToken = new URLSearchParams(window.location.search).get('resetToken');
+  const params = new URLSearchParams(window.location.search);
+  const resetToken = params.get('resetToken');
   if (resetToken) {
     showAuthGate(resetToken);
     return;
   }
 
-  const userId = localStorage.getItem('userId');
+  const inviteToken = params.get('inviteToken');
+  if (inviteToken) {
+    localStorage.setItem('pendingInviteToken', inviteToken);
+  }
 
-  // חסימת גישה לאתר אם המשתמש לא מחובר
+  const userId = localStorage.getItem('userId');
   if (!userId) {
     showAuthGate();
     return;
   }
 
-  // הצגת האתר הפנימי והסתרת שער ההתחברות
   document.getElementById('auth-gate').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
   updateUserHeader();
 
-  // US 18: adapt the menus to the usage mode; accounts without a mode are asked once
-  if (window.UsageMode) {
-    window.UsageMode.apply();
-    window.UsageMode.promptIfMissing();
-  }
+// US 18: adapt the menus to the usage mode
+if (window.UsageMode) {
+  window.UsageMode.apply();
+  window.UsageMode.promptIfMissing();
+}
 
-  const target = ROUTES[route] ? route : 'transactions';
+const target = inviteToken
+  ? 'business'
+  : (ROUTES[route] ? route : 'transactions');
   window.location.hash = `#/${target}`;
 
   document.getElementById('page-title').textContent = ROUTES[target].title;
@@ -147,9 +158,14 @@ function navigateTo(route) {
 }
 
 window.addEventListener('load', () => {
-  const resetToken = new URLSearchParams(window.location.search).get('resetToken');
-  if (resetToken) {
-    showAuthGate(resetToken);
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('resetToken')) {
+    showAuthGate(params.get('resetToken'));
+    return;
+  }
+  if (params.get('inviteToken')) {
+    localStorage.setItem('pendingInviteToken', params.get('inviteToken'));
+    navigateTo('business');
     return;
   }
   const initialRoute = window.location.hash.replace('#/', '') || 'transactions';
