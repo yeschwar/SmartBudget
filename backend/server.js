@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { createClient } = require('@supabase/supabase-js');
+const { requestLoggerMiddleware, errorLoggerMiddleware } = require('./middleware/requestLogger');
+const notificationsRoutes = require('./routes/notifications');
 
 const authRoutes = require('./routes/auth');
 const transactionsRoutes = require('./routes/transactions');
@@ -11,11 +13,14 @@ const profileRoutes = require('./routes/profile');
 const invoicesRoutes = require('./routes/invoices');
 const usageModeRoutes = require('./routes/usageMode');
 const vatRoutes = require('./routes/vat');
-const businessRoutes = require('./routes/business'); 
+const businessRoutes = require('./routes/business');
+const monitoringRoutes = require('./routes/monitoring');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(requestLoggerMiddleware);
+
 
 // חיבור גלובלי ל-Supabase זמין לכל הנתיבים דרך req.supabase + בדיקת תוקף סשן
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
@@ -42,11 +47,17 @@ app.use(async (req, res, next) => {
   next();
 });
 
-// בדיקות תשתית קיימות (Smoke Tests)
+// נקודת קצה /health תחת שנייה אחת (User Story 81) + תאימות ל-/api/health
+app.get('/health', async (req, res) => {
+  const health = await monitoringRoutes.checkSystemHealth(supabase);
+  health.requestId = req.requestId;
+  return res.status(health.ok ? 200 : 503).json(health);
+});
+
 app.get('/api/health', async (req, res) => {
-  const { data, error } = await supabase.from('health_check').select('*').limit(1);
-  if (error) return res.status(500).json({ ok: false, error: error.message });
-  res.json({ ok: true, db_message: data[0]?.status || 'No rows' });
+  const health = await monitoringRoutes.checkSystemHealth(supabase);
+  health.requestId = req.requestId;
+  return res.status(health.ok ? 200 : 503).json(health);
 });
 
 app.post('/api/health', async (req, res) => {
@@ -94,6 +105,15 @@ app.use('/api/invoices', invoicesRoutes);
 app.use('/api/usage-mode', usageModeRoutes);
 app.use('/api/vat', vatRoutes);
 app.use('/api/business', businessRoutes);
+app.use('/api/monitoring', monitoringRoutes);
+app.use('/api/notifications', notificationsRoutes);
+
+// לכידה ותיעוד של כל שגיאת שרת
+app.use(errorLoggerMiddleware);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
+}
+
+module.exports = app;

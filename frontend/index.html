@@ -45,17 +45,28 @@
             <span class="font-medium">סריקת קבלות</span>
           </button>
 
-<<<<<<< feat/invoices
           <button data-route="invoices" data-mode-only="business" onclick="navigateTo('invoices')"
             class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
             <span>📄</span>
             <span class="font-medium">חשבוניות ללקוחות</span>
-=======
+          </button>
+
           <button data-route="business" onclick="navigateTo('business')"
             class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
             <span>🏢</span>
             <span class="font-medium">העסק והצוות שלי</span>
->>>>>>> main
+          </button>
+
+          <button data-route="notifications" onclick="navigateTo('notifications')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>🔔</span>
+            <span class="font-medium">התראות וערוצים</span>
+          </button>
+
+          <button data-route="monitoring" onclick="navigateTo('monitoring')"
+            class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-right transition hover:bg-slate-800">
+            <span>📡</span>
+            <span class="font-medium">ניטור ויומני מערכת</span>
           </button>
 
           <button data-route="profile" onclick="navigateTo('profile')"
@@ -68,7 +79,7 @@
 
       <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
         <div id="usage-mode-label" class="mb-1 text-emerald-400 font-medium"></div>
-        ספרינט 2 • גרסת פיתוח
+        ספרינט 3 • גרסת פיתוח
       </div>
     </aside>
 
@@ -79,6 +90,12 @@
         <h2 id="page-title" class="text-xl font-bold text-slate-800">טוען...</h2>
 
         <div class="flex items-center gap-4">
+          <button onclick="navigateTo('notifications')" title="מרכז התראות והגדרת ערוצים"
+            class="relative p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            <span>🔔</span>
+            <span id="notif-unread-badge" class="hidden absolute -top-1 -left-1 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+          </button>
+
           <div id="user-badge" onclick="navigateTo('profile')" title="מעבר לפרופיל שלי"
             class="cursor-pointer hover:bg-emerald-100 transition text-sm bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg">
             מחובר
@@ -104,6 +121,8 @@
   <script src="views/invoices.js"></script>
   <script src="views/usageMode.js"></script>
   <script src="views/business.js"></script>
+  <script src="views/notifications.js"></script>
+  <script src="views/monitoring.js"></script>
   <script src="views/profile.js"></script>
   <!-- מנוע הניתוב והתקשורת המרכזי -->
   <script src="app.js"></script>
