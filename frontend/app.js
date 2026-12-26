@@ -56,7 +56,6 @@ function showAuthGate(resetToken = '') {
   }
 }
 
-
 async function completeLogin(userId, userEmail) {
   localStorage.setItem('userId', userId);
 
@@ -90,7 +89,6 @@ async function completeLogin(userId, userEmail) {
   navigateTo('transactions');
 }
 
-
 function logoutUser() {
   localStorage.removeItem('userId');
   localStorage.removeItem('userEmail');
@@ -107,6 +105,8 @@ const ROUTES = {
   receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
   invoices: { title: 'חשבוניות ללקוחות', render: () => window.Views.renderInvoices() },
   business: { title: 'העסק והצוות שלי (תפקידים והרשאות)', render: () => window.Views.renderBusiness() },
+  notifications: { title: 'מרכז התראות והגדרת ערוצים', render: () => window.Views.renderNotifications() },
+  monitoring: { title: 'ניטור תקינות ויומני מערכת', render: () => window.Views.renderMonitoring() },
   profile: { title: 'הפרופיל שלי והגדרות אבטחה', render: () => window.Views.renderProfile() }
 };
 
@@ -133,15 +133,19 @@ function navigateTo(route) {
   document.getElementById('app-shell').classList.remove('hidden');
   updateUserHeader();
 
-// US 18: adapt the menus to the usage mode
-if (window.UsageMode) {
-  window.UsageMode.apply();
-  window.UsageMode.promptIfMissing();
-}
+  if (window.NotificationsBadge) {
+    window.NotificationsBadge.refresh();
+  }
 
-const target = inviteToken
-  ? 'business'
-  : (ROUTES[route] ? route : 'transactions');
+  // US 18: adapt the menus to the usage mode
+  if (window.UsageMode) {
+    window.UsageMode.apply();
+    window.UsageMode.promptIfMissing();
+  }
+
+  const target = inviteToken
+    ? 'business'
+    : (ROUTES[route] ? route : 'transactions');
   window.location.hash = `#/${target}`;
 
   document.getElementById('page-title').textContent = ROUTES[target].title;

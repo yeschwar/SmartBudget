@@ -272,3 +272,77 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 ON TABLE public.business_settings
 TO anon, authenticated;
 
+-- ==========================================
+-- Sprint 3 - Feature 5.4: התראות, ביצועים, ניטור ותיעוד
+-- ==========================================
+
+-- 1. העדפות ערוצי התראה לכל משתמש וסוג אירוע (User Story 71)
+CREATE TABLE IF NOT EXISTS public.notification_preferences (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'both' CHECK (channel IN ('in_app', 'email', 'both', 'none')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, event_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notification_preferences_user_id
+  ON public.notification_preferences (user_id);
+
+-- 2. טבלת התראות ומעקב שליחת מיילים / ניסיונות חוזרים (User Stories 66 & 71)
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  link TEXT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  email_status TEXT NOT NULL DEFAULT 'skipped' CHECK (email_status IN ('skipped', 'sent', 'failed')),
+  email_attempts INTEGER NOT NULL DEFAULT 0,
+  email_error TEXT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+  ON public.notifications (user_id, created_at DESC);
+
+-- 3. לוג שגיאות שרת לניטור ואיתור תקלות (User Story 81)
+CREATE TABLE IF NOT EXISTS public.system_error_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_id TEXT NOT NULL,
+  error_type TEXT NOT NULL,
+  route TEXT NULL,
+  status_code INTEGER NOT NULL DEFAULT 500,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_system_error_logs_created
+  ON public.system_error_logs (created_at DESC);
+
+-- 4. הרחבת יומן הביקורת הקיים לפעולות רגישות (User Story 81)
+ALTER TABLE IF EXISTS public.security_audit_logs
+  ADD COLUMN IF NOT EXISTS request_id TEXT NULL,
+  ADD COLUMN IF NOT EXISTS metadata JSONB NULL;
+
+CREATE INDEX IF NOT EXISTS idx_security_audit_logs_created
+  ON public.security_audit_logs (created_at DESC);
+
+-- 5. אינדקסים לשאילתות כבדות לשיפור ביצועים ועימוד (User Story 76)
+CREATE INDEX IF NOT EXISTS idx_transactions_user_date
+  ON public.transactions (user_id, transaction_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_savings_goals_user_created
+  ON public.savings_goals (user_id, created_at DESC);
+
+-- הרשאות גישה ל-API וכיבוי RLS בהתאם למדיניות הפרויקט
+GRANT ALL ON TABLE
+  public.notification_preferences,
+  public.notifications,
+  public.system_error_logs
+TO anon, authenticated;
+
+ALTER TABLE public.notification_preferences DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.system_error_logs DISABLE ROW LEVEL SECURITY;
