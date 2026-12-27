@@ -346,3 +346,30 @@ TO anon, authenticated;
 ALTER TABLE public.notification_preferences DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_error_logs DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- Feature 2.3 (US 315): Payments the business owes to suppliers.
+-- status: open | paid. A payment is "overdue" when it is open and its due date passed (calculated, not stored).
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.supplier_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  supplier_name TEXT NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  due_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid')),
+  paid_at TIMESTAMPTZ NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_payments_user_status_due
+  ON public.supplier_payments (user_id, status, due_date);
+
+ALTER TABLE public.supplier_payments DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.supplier_payments
+TO anon, authenticated;
