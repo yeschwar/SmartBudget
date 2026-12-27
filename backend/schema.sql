@@ -346,3 +346,44 @@ TO anon, authenticated;
 ALTER TABLE public.notification_preferences DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_error_logs DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- Feature 3.2 (US 364 / 369 / 374 / 379): Digital work-hours reports.
+-- status: open (clocked in) | pending (waits for the manager) | approved | rejected
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.work_hours (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL REFERENCES public.businesses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  work_date DATE NOT NULL,
+  start_at TIMESTAMPTZ NOT NULL,
+  end_at TIMESTAMPTZ NULL,
+  duration_minutes INTEGER NULL CHECK (duration_minutes IS NULL OR duration_minutes >= 0),
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('clock', 'manual')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('open', 'pending', 'approved', 'rejected')),
+  reviewed_by TEXT NULL,
+  reviewed_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (end_at IS NULL OR end_at > start_at),
+  CHECK ((status = 'open') = (end_at IS NULL))
+);
+
+-- At most one open report per employee and business (protects against a double click on "clock in").
+CREATE UNIQUE INDEX IF NOT EXISTS uq_work_hours_one_open
+  ON public.work_hours (business_id, user_id)
+  WHERE status = 'open';
+
+CREATE INDEX IF NOT EXISTS idx_work_hours_user_date
+  ON public.work_hours (business_id, user_id, work_date);
+
+CREATE INDEX IF NOT EXISTS idx_work_hours_business_status
+  ON public.work_hours (business_id, status);
+
+ALTER TABLE public.work_hours DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.work_hours
+TO anon, authenticated;

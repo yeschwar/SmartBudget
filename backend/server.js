@@ -15,6 +15,7 @@ const usageModeRoutes = require('./routes/usageMode');
 const vatRoutes = require('./routes/vat');
 const businessRoutes = require('./routes/business');
 const monitoringRoutes = require('./routes/monitoring');
+const workHoursRoutes = require('./routes/workHours');
 
 const app = express();
 app.use(cors());
@@ -107,6 +108,7 @@ app.use('/api/vat', vatRoutes);
 app.use('/api/business', businessRoutes);
 app.use('/api/monitoring', monitoringRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/work-hours', workHoursRoutes);
 
 // לכידה ותיעוד של כל שגיאת שרת
 app.use(errorLoggerMiddleware);
