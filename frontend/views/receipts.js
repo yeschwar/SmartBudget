@@ -609,12 +609,20 @@ document.getElementById('takeReceiptPhoto').addEventListener('click', function (
                         <option value="">בחירת קטגוריה</option>${options}
                     </select>
                 </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <input type="text" data-field="merchant" maxlength="100" placeholder="שם בית העסק (להצעת קטגוריה)"
+                        class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <input type="text" data-field="items" maxlength="200" placeholder="פריטים בקבלה, מופרדים בפסיק (לא חובה)"
+                        class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div data-field="suggestion" class="hidden flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-sm text-slate-700"></div>
                 <input type="text" data-field="note" maxlength="250" placeholder="הערה (לא חובה)"
                     class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
                 <p data-field="error" class="hidden text-sm text-red-600"></p>
-                <div class="flex gap-2">
+                <div class="flex gap-2 items-center">
                     <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium">שמירת הוצאה</button>
                     <button type="button" data-field="cancel" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">ביטול</button>
+                    <button type="button" data-field="reset-learning" class="mr-auto text-xs text-slate-500 hover:text-rose-600 underline">איפוס למידת הקטגוריות</button>
                 </div>
             </form>
         `;
@@ -628,6 +636,73 @@ document.getElementById('takeReceiptPhoto').addEventListener('click', function (
             field('error').textContent = text;
             field('error').classList.remove('hidden');
         }
+
+        // Feature 4.3 (US 470, 475): suggest one category from the merchant name and the items.
+        // The suggestion only fills the form after the user approves it; nothing is saved before "שמירת הוצאה".
+        let suggestionTimer = null;
+
+        function renderSuggestion(suggestion) {
+            const box = field('suggestion');
+            box.innerHTML = '';
+            if (suggestion && suggestion.category_id) {
+                const label = document.createElement('span');
+                label.append('הקטגוריה המוצעת: ');
+                const name = document.createElement('strong');
+                name.textContent = suggestion.category_name;
+                label.appendChild(name);
+                if (suggestion.source === 'learned') label.append(' (לפי התיקון הקודם שלך)');
+                const approve = document.createElement('button');
+                approve.type = 'button';
+                approve.textContent = 'אישור ההצעה';
+                approve.className = 'bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded-lg text-xs font-medium';
+                approve.addEventListener('click', function () {
+                    field('category').value = suggestion.category_id;
+                    box.classList.add('hidden');
+                });
+                box.append(label, approve);
+            } else {
+                box.textContent = 'ללא קטגוריה - לא נמצאה הצעה מתאימה, ניתן לבחור קטגוריה ידנית';
+            }
+            box.classList.remove('hidden');
+        }
+
+        async function requestSuggestion() {
+            const merchant = field('merchant').value.trim();
+            const items = field('items').value.trim();
+            if (!merchant && !items) {
+                field('suggestion').classList.add('hidden');
+                return;
+            }
+            try {
+                const res = await apiFetch('/categorization/suggest', {
+                    method: 'POST',
+                    body: JSON.stringify({ merchant: merchant, items: items })
+                });
+                renderSuggestion(res.suggestion);
+            } catch (err) {
+                field('suggestion').classList.add('hidden');
+            }
+        }
+
+        function scheduleSuggestion() {
+            clearTimeout(suggestionTimer);
+            suggestionTimer = setTimeout(requestSuggestion, 400);
+        }
+
+        field('merchant').addEventListener('input', scheduleSuggestion);
+        field('items').addEventListener('input', scheduleSuggestion);
+
+        // US 485: reset everything the system learned from the user's corrections.
+        field('reset-learning').addEventListener('click', async function () {
+            if (!confirm('לאפס את כל תיקוני הקטגוריות שהמערכת למדה?')) return;
+            try {
+                await apiFetch('/categorization/rules', { method: 'DELETE' });
+                showMessage('למידת הקטגוריות אופסה.', 'success');
+                requestSuggestion();
+            } catch (err) {
+                showFormError(err.message || 'איפוס הלמידה נכשל');
+            }
+        });
 
         field('cancel').addEventListener('click', function () {
             holder.classList.add('hidden');
@@ -668,6 +743,19 @@ document.getElementById('takeReceiptPhoto').addEventListener('click', function (
                     amount: res.transaction.amount,
                     date: res.transaction.transaction_date
                 };
+
+                // US 485: remember the category chosen for this merchant (best effort, never blocks the expense).
+                const merchant = field('merchant').value.trim();
+                if (merchant) {
+                    try {
+                        await apiFetch('/categorization/learn', {
+                            method: 'POST',
+                            body: JSON.stringify({ merchant: merchant, category_id: categoryId })
+                        });
+                    } catch (learnErr) {
+                        // the expense is already saved; learning is optional
+                    }
+                }
                 showMessage('ההוצאה נוצרה מהקבלה ונכללה בתקציב.', 'success');
                 renderGallery();
             } catch (err) {
