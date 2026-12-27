@@ -346,3 +346,36 @@ TO anon, authenticated;
 ALTER TABLE public.notification_preferences DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_error_logs DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- Feature 2.1 (US 273): Employee expense claims and their approval.
+-- An approved claim is recorded as a recognized business expense in "transactions".
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.expense_claims (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL REFERENCES public.businesses(id) ON DELETE CASCADE,
+  claimant_id TEXT NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  description TEXT NOT NULL,
+  claim_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  review_note TEXT NULL,
+  reviewed_by TEXT NULL,
+  reviewed_at TIMESTAMPTZ NULL,
+  transaction_id UUID NULL REFERENCES public.transactions(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_expense_claims_business_status
+  ON public.expense_claims (business_id, status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_expense_claims_claimant
+  ON public.expense_claims (business_id, claimant_id);
+
+ALTER TABLE public.expense_claims DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.expense_claims
+TO anon, authenticated;
