@@ -104,6 +104,7 @@ const ROUTES = {
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
   receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
   invoices: { title: 'חשבוניות ללקוחות', render: () => window.Views.renderInvoices() },
+  hours: { title: 'דיווח שעות עבודה', render: () => window.Views.renderWorkHours() },
   business: { title: 'העסק והצוות שלי (תפקידים והרשאות)', render: () => window.Views.renderBusiness() },
   notifications: { title: 'מרכז התראות והגדרת ערוצים', render: () => window.Views.renderNotifications() },
   monitoring: { title: 'ניטור תקינות ויומני מערכת', render: () => window.Views.renderMonitoring() },
