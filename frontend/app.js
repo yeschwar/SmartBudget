@@ -104,13 +104,13 @@ const ROUTES = {
   goals: { title: 'יעדי חיסכון ומעקב התקדמות', render: () => window.Views.renderGoals() },
   receipts: { title: 'העלאת קבלות וחילוץ נתונים', render: () => window.Views.renderReceipts() },
   invoices: { title: 'חשבוניות ללקוחות', render: () => window.Views.renderInvoices() },
+  claims: { title: 'החזרי הוצאות לעובדים', render: () => window.Views.renderExpenseClaims() },
   hours: { title: 'דיווח שעות עבודה', render: () => window.Views.renderWorkHours() },
   business: { title: 'העסק והצוות שלי (תפקידים והרשאות)', render: () => window.Views.renderBusiness() },
   notifications: { title: 'מרכז התראות והגדרת ערוצים', render: () => window.Views.renderNotifications() },
   monitoring: { title: 'ניטור תקינות ויומני מערכת', render: () => window.Views.renderMonitoring() },
   profile: { title: 'הפרופיל שלי והגדרות אבטחה', render: () => window.Views.renderProfile() }
 };
-
 function navigateTo(route) {
   const params = new URLSearchParams(window.location.search);
   const resetToken = params.get('resetToken');
