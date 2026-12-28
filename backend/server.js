@@ -16,6 +16,7 @@ const usageModeRoutes = require('./routes/usageMode');
 const vatRoutes = require('./routes/vat');
 const businessRoutes = require('./routes/business');
 const monitoringRoutes = require('./routes/monitoring');
+const supplierPaymentsRoutes = require('./routes/supplierPayments');
 const expenseClaimsRoutes = require('./routes/expenseClaims');
 
 // Feature 3.2: Digital Work-Hours Reports
@@ -129,6 +130,7 @@ app.use('/api/vat', vatRoutes);
 app.use('/api/business', businessRoutes);
 app.use('/api/monitoring', monitoringRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/supplier-payments', supplierPaymentsRoutes);
 app.use('/api/expense-claims', expenseClaimsRoutes);
 
 // Feature 3.2: Digital Work-Hours Reports
@@ -136,8 +138,6 @@ app.use('/api/work-hours', workHoursRoutes);
 
 // Feature 4.3: Automatic Category Suggestion
 app.use('/api/categorization', categorizationRoutes);
-
-
 // לכידה ותיעוד של כל שגיאת שרת
 app.use(errorLoggerMiddleware);
 

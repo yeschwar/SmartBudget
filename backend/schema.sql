@@ -354,6 +354,33 @@ ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_error_logs DISABLE ROW LEVEL SECURITY;
 
 -- ==========================================
+-- Feature 2.3 (US 315): Payments the business owes to suppliers.
+-- status: open | paid. A payment is "overdue" when it is open and its due date passed (calculated, not stored).
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.supplier_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  supplier_name TEXT NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  due_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid')),
+  paid_at TIMESTAMPTZ NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_payments_user_status_due
+  ON public.supplier_payments (user_id, status, due_date);
+
+ALTER TABLE public.supplier_payments DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.supplier_payments
+TO anon, authenticated;
+
+-- ==========================================
 -- Feature 2.1 (US 273): Employee expense claims and their approval.
 -- An approved claim is recorded as a recognized business expense in "transactions".
 -- Safe to run on an existing database.
@@ -388,8 +415,6 @@ TO anon, authenticated;
 
 -- ==========================================
 -- Feature 3.2 (US 364 / 369 / 374 / 379): Digital work-hours reports.
--- status: open (clocked in) | pending (waits for the manager) | approved | rejected
--- Safe to run on an existing database.
 -- ==========================================
 
 CREATE TABLE IF NOT EXISTS public.work_hours (
@@ -410,8 +435,6 @@ CREATE TABLE IF NOT EXISTS public.work_hours (
   CHECK ((status = 'open') = (end_at IS NULL))
 );
 
--- At most one open report per employee and business (protects against a double click on "clock in").
-
 CREATE UNIQUE INDEX IF NOT EXISTS uq_work_hours_one_open
   ON public.work_hours (business_id, user_id)
   WHERE status = 'open';
@@ -430,8 +453,6 @@ TO anon, authenticated;
 
 -- ==========================================
 -- Feature 4.3 (US 470 / 475 / 485): Automatic category suggestion.
--- One learned rule per user and merchant (the last category the user chose).
--- Safe to run on an existing database.
 -- ==========================================
 
 CREATE TABLE IF NOT EXISTS public.merchant_category_rules (
