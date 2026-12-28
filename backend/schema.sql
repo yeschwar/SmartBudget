@@ -1,3 +1,4 @@
+
 -- תיעוד סכמת בסיס הנתונים של SmartBudget (Supabase PostgreSQL)
 
 CREATE TABLE IF NOT EXISTS health_check (
@@ -88,6 +89,7 @@ TO anon, authenticated;
 -- ==========================================
 -- Feature 5.2: איפוס סיסמה וניהול פרופיל
 -- ==========================================
+
 CREATE TABLE IF NOT EXISTS public.user_profiles (
   user_id TEXT PRIMARY KEY,
   full_name TEXT NOT NULL DEFAULT '',
@@ -109,6 +111,7 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON public.password_res
 -- ==========================================
 -- Feature 5.3: תפקידים והרשאות (RBAC) ומשתמשי העסק
 -- ==========================================
+
 CREATE TABLE IF NOT EXISTS public.businesses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
@@ -184,7 +187,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_user_receipt
   ON transactions (user_id, receipt_id)
   WHERE receipt_id IS NOT NULL;
 
-
 -- ==========================================
 -- US 300 / 305 / 310: Customer invoices and overdue alerts.
 -- Safe to run on an existing database.
@@ -236,7 +238,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 ON TABLE public.invoices, public.invoice_alerts
 TO anon, authenticated;
 
-
 -- ==========================================
 -- US 18: Usage mode (household / business).
 -- ==========================================
@@ -244,7 +245,6 @@ TO anon, authenticated;
 ALTER TABLE public.user_profiles
   ADD COLUMN IF NOT EXISTS usage_mode TEXT DEFAULT NULL
     CHECK (usage_mode IS NULL OR usage_mode IN ('household', 'business'));
-
 
 -- ==========================================
 -- Feature 2.1: Business VAT (US 268, 258, 263).
@@ -277,6 +277,7 @@ TO anon, authenticated;
 -- ==========================================
 
 -- 1. העדפות ערוצי התראה לכל משתמש וסוג אירוע (User Story 71)
+
 CREATE TABLE IF NOT EXISTS public.notification_preferences (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id TEXT NOT NULL,
@@ -290,6 +291,7 @@ CREATE INDEX IF NOT EXISTS idx_notification_preferences_user_id
   ON public.notification_preferences (user_id);
 
 -- 2. טבלת התראות ומעקב שליחת מיילים / ניסיונות חוזרים (User Stories 66 & 71)
+
 CREATE TABLE IF NOT EXISTS public.notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id TEXT NOT NULL,
@@ -308,6 +310,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_created
   ON public.notifications (user_id, created_at DESC);
 
 -- 3. לוג שגיאות שרת לניטור ואיתור תקלות (User Story 81)
+
 CREATE TABLE IF NOT EXISTS public.system_error_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   request_id TEXT NOT NULL,
@@ -322,6 +325,7 @@ CREATE INDEX IF NOT EXISTS idx_system_error_logs_created
   ON public.system_error_logs (created_at DESC);
 
 -- 4. הרחבת יומן הביקורת הקיים לפעולות רגישות (User Story 81)
+
 ALTER TABLE IF EXISTS public.security_audit_logs
   ADD COLUMN IF NOT EXISTS request_id TEXT NULL,
   ADD COLUMN IF NOT EXISTS metadata JSONB NULL;
@@ -330,6 +334,7 @@ CREATE INDEX IF NOT EXISTS idx_security_audit_logs_created
   ON public.security_audit_logs (created_at DESC);
 
 -- 5. אינדקסים לשאילתות כבדות לשיפור ביצועים ועימוד (User Story 76)
+
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date
   ON public.transactions (user_id, transaction_date DESC);
 
@@ -337,6 +342,7 @@ CREATE INDEX IF NOT EXISTS idx_savings_goals_user_created
   ON public.savings_goals (user_id, created_at DESC);
 
 -- הרשאות גישה ל-API וכיבוי RLS בהתאם למדיניות הפרויקט
+
 GRANT ALL ON TABLE
   public.notification_preferences,
   public.notifications,
@@ -378,4 +384,70 @@ ALTER TABLE public.expense_claims DISABLE ROW LEVEL SECURITY;
 
 GRANT SELECT, INSERT, UPDATE, DELETE
 ON TABLE public.expense_claims
+TO anon, authenticated;
+
+-- ==========================================
+-- Feature 3.2 (US 364 / 369 / 374 / 379): Digital work-hours reports.
+-- status: open (clocked in) | pending (waits for the manager) | approved | rejected
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.work_hours (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL REFERENCES public.businesses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  work_date DATE NOT NULL,
+  start_at TIMESTAMPTZ NOT NULL,
+  end_at TIMESTAMPTZ NULL,
+  duration_minutes INTEGER NULL CHECK (duration_minutes IS NULL OR duration_minutes >= 0),
+  source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('clock', 'manual')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('open', 'pending', 'approved', 'rejected')),
+  reviewed_by TEXT NULL,
+  reviewed_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (end_at IS NULL OR end_at > start_at),
+  CHECK ((status = 'open') = (end_at IS NULL))
+);
+
+-- At most one open report per employee and business (protects against a double click on "clock in").
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_work_hours_one_open
+  ON public.work_hours (business_id, user_id)
+  WHERE status = 'open';
+
+CREATE INDEX IF NOT EXISTS idx_work_hours_user_date
+  ON public.work_hours (business_id, user_id, work_date);
+
+CREATE INDEX IF NOT EXISTS idx_work_hours_business_status
+  ON public.work_hours (business_id, status);
+
+ALTER TABLE public.work_hours DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.work_hours
+TO anon, authenticated;
+
+-- ==========================================
+-- Feature 4.3 (US 470 / 475 / 485): Automatic category suggestion.
+-- One learned rule per user and merchant (the last category the user chose).
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.merchant_category_rules (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  merchant_key TEXT NOT NULL,
+  category_id UUID NOT NULL REFERENCES public.expense_categories(id) ON DELETE CASCADE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, merchant_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_category_rules_user
+  ON public.merchant_category_rules (user_id);
+
+ALTER TABLE public.merchant_category_rules DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.merchant_category_rules
 TO anon, authenticated;
