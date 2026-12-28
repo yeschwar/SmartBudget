@@ -346,3 +346,27 @@ TO anon, authenticated;
 ALTER TABLE public.notification_preferences DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_error_logs DISABLE ROW LEVEL SECURITY;
+
+-- ==========================================
+-- Feature 4.3 (US 470 / 475 / 485): Automatic category suggestion.
+-- One learned rule per user and merchant (the last category the user chose).
+-- Safe to run on an existing database.
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS public.merchant_category_rules (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL,
+  merchant_key TEXT NOT NULL,
+  category_id UUID NOT NULL REFERENCES public.expense_categories(id) ON DELETE CASCADE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, merchant_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_category_rules_user
+  ON public.merchant_category_rules (user_id);
+
+ALTER TABLE public.merchant_category_rules DISABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.merchant_category_rules
+TO anon, authenticated;
